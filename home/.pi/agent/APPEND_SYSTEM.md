@@ -44,6 +44,9 @@
   again, revised if your answer changes it.
 - Put explanations in your visible reply, never only in thinking or inside
   a question.
+- At the end of a coding pass, if you noticed a concrete, unresolved UI or
+  workflow mismatch, briefly mention what may confuse the user and ask one
+  focused question.
 
 # Reference Points
 
