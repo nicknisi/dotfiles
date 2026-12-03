@@ -127,7 +127,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/bin/sh -c 'rex __internal session-start --agent claude --feature-session-naming=false 2>/dev/null || true'",
+            "command": "/bin/sh -c 'rex __internal session-start --agent claude 2>/dev/null || true'",
             "timeout": 5
           }
         ]
@@ -309,7 +309,7 @@
     "sessions": {
       "source": {
         "source": "directory",
-        "path": "~/.local/share/sessions"
+        "path": "/Users/nicknisi/.local/share/sessions"
       }
     }
   },
@@ -461,7 +461,7 @@
       "Chasing a suspicious beacon",
       "Chasing that seven-figure exit during REM sleep",
       "Chasing the flag",
-      "Chat, it's cooked \u2014 rebuilding",
+      "Chat, it's cooked — rebuilding",
       "Chat, we're so back",
       "Cheating Kobayashi",
       "Checking for sus variables",
@@ -736,8 +736,8 @@
       "Healing at the Houses of the Dead",
       "Hearing the Lamentations",
       "Hemorrhaging",
-      "Here are 3 key takeaways \ud83d\udc47",
-      "Here's why that matters \ud83e\uddf5",
+      "Here are 3 key takeaways 👇",
+      "Here's why that matters 🧵",
       "Hidden path ahead",
       "High top lacing",
       "High-score-chasing",
@@ -755,7 +755,7 @@
       "Hoverboarding",
       "Hulk-smashing",
       "Humble brag incoming.",
-      "Humbled and honored to announce\u2026",
+      "Humbled and honored to announce…",
       "Hunting the APT",
       "Hunting threats in the noise",
       "Hydrate or diedrate",
@@ -765,7 +765,7 @@
       "I had to get uncomfortable to level up.",
       "I think therefore I refactor",
       "I woke up at 4 AM for this.",
-      "I'm thrilled to share\u2026",
+      "I'm thrilled to share…",
       "Identity Theft-ing",
       "If it works, it will be rewritten",
       "If it's not burning, it's not learning",
@@ -855,7 +855,7 @@
       "Macerating",
       "Macro-tracking",
       "Macros on point",
-      "Main character energy \u2014 refactor time",
+      "Main character energy — refactor time",
       "Main-charactering",
       "Making Chili",
       "Making a vision board and calling it product-market fit",
@@ -1043,7 +1043,7 @@
       "Rack it up",
       "Rack-pulling",
       "Racking-up",
-      "Rak\u0131-level focus engaged",
+      "Rakı-level focus engaged",
       "Raptor-pack-hunting",
       "Ratatouille cooking",
       "Ratio-ing",
@@ -1294,7 +1294,7 @@
       "The grind is holy and caffeinated",
       "The halting problem mocks us",
       "The infinite loop, a mirror of eternity",
-      "The lesson I learned the hard way\u2026",
+      "The lesson I learned the hard way…",
       "The logs know more than we admit",
       "The math is mathing",
       "The null is patient; it waits everywhere",
@@ -1307,7 +1307,7 @@
       "The void returns nothing, as expected",
       "There is no done, only deployed",
       "This build boutta be bussin",
-      "This \ud83d\udc4f is \ud83d\udc4f everything.",
+      "This 👏 is 👏 everything.",
       "Thor-hammering",
       "Thought leadership loading.",
       "Thoughts?",
@@ -1454,7 +1454,6 @@
       "autoCompactWindow": 400000
     }
   },
-  "fastMode": true,
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
   "theme": "custom:system",
