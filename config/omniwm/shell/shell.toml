@@ -37,7 +37,7 @@ fullscreen = "hide"
 [profiles.wayline]
 center = []
 leading = ["apple-menu", "app-menu", "omniwm", "workspaces", "scratchpads", "active-window"]
-theme = "wallpaper"
+theme = "dotfiles"
 trailing = ["prairie", "agents", "status", "notifications", "fantastical", "control-center"]
 
 [profiles.wayline.hiddenBar]
