@@ -52,8 +52,8 @@ home/.pi/agent/helpers/pi-computer-use/linux-bridge
 config/wezterm/theme-current.lua
 home/.pi/web-search-cache/
 
-# rendered by bin/theme from themes/templates/omniwm.toml.tpl
-config/omniwm/shell/themes/dotfiles.toml
+# rendered by bin/theme from themes/templates/omniwm.luau.tpl
+config/omniwm/shell/themes/dotfiles.luau
 
 # local caches and state, not config
 bin/__pycache__/

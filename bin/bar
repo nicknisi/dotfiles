@@ -42,15 +42,22 @@ EOF2
   exit 0
 fi
 
-CTL=/Applications/OmniWM.app/Contents/MacOS/omniwmctl
-SHELL_TOML="$HOME/.config/omniwm/shell/shell.toml"
+CTL="${BAR_CTL:-/Applications/OmniWM.app/Contents/MacOS/omniwmctl}"
+SHELL_LUAU="$HOME/.config/omniwm/shell/shell.luau"
 LOOKS=(crew phosphor liner sky outrun bridge arcade blueprint)
 TAGS=("pixel agents on Wayline chips" "green screen, no mercy" "ink on good paper" "big sky over the prairie"
   "tape hiss and neon grids" "Riker's on the bridge" "insert coin" "drafted in Omaha")
 
 profile_of() { [ "$1" = crew ] && echo wayline || echo "$1"; }
 look_of() { [ "$1" = wayline ] && echo crew || echo "$1"; }
-current() { look_of "$(sed -n 's/^profile = "\(.*\)"/\1/p' "$SHELL_TOML" | head -1)"; }
+current() {
+  local p=""
+  if [ -f "$SHELL_LUAU" ]; then
+    p="$(sed -n 's/^[[:space:]]*profile = "\([^"]*\)".*/\1/p' "$SHELL_LUAU")"
+    p="${p%%$'\n'*}"
+  fi
+  look_of "$p"
+}
 index_of() { local i; for i in "${!LOOKS[@]}"; do [ "${LOOKS[$i]}" = "$1" ] && echo "$i" && return; done; echo 0; }
 
 [ -x "$CTL" ] || { echo "bar: OmniWM isn't installed" >&2; exit 1; }
@@ -72,5 +79,10 @@ case "${1:-}" in
 esac
 
 case " ${LOOKS[*]} " in *" $look "*) ;; *) echo "bar: unknown look '$look' (try: ${LOOKS[*]})" >&2; exit 1 ;; esac
-"$CTL" shell profile "$(profile_of "$look")" >/dev/null
+if ! out="$("$CTL" shell profile "$(profile_of "$look")" 2>&1)"; then
+  case "$out" in
+    *no_change*) ;;
+    *) echo "bar: $out" >&2; exit 1 ;;
+  esac
+fi
 echo "bar: $look"

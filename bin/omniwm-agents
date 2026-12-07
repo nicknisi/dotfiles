@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Push running-agent stats to OmniWM's `agents` bar widget.
 
 Finds every coding agent process (pi, claude, codex, opencode) no matter where
@@ -331,7 +331,7 @@ def theme_info():
     return {"name": name, "tagline": m.group(1) if m else ""}
 
 
-SHELL_TOML = HOME / ".config/omniwm/shell/shell.toml"
+SHELL_LUAU = HOME / ".config/omniwm/shell/shell.luau"
 
 
 def omniwm_pid():
@@ -343,11 +343,11 @@ def heal_bar_shader():
     """OmniWM 0.8 never draws a profile's [barShader] if it starts with that profile active; a hop
     through the shader-less crew look (Wayline) and back brings the backdrop up. Run once per OmniWM start.
     shortcut: drop this once OmniWM fixes it (check: restart with `bar outrun` active)."""
-    m = re.search(r'^profile = "([^"]+)"', SHELL_TOML.read_text(), re.M) if SHELL_TOML.exists() else None
+    m = re.search(r'^\s*profile = "([^"]+)"', SHELL_LUAU.read_text(), re.M) if SHELL_LUAU.exists() else None
     if not m or m.group(1) == "wayline":
         return
     for profile in ("wayline", m.group(1)):
-        subprocess.run([CTL, "shell", "profile", profile], capture_output=True, timeout=10)
+        run(CTL, "shell", "profile", profile)
         time.sleep(1)
 
 
@@ -373,16 +373,14 @@ def main():
             healed_pid = pid
         info = theme_info()  # shell values live in memory, so resend each minute to survive OmniWM restarts
         if info and (info != last_theme or time.time() - theme_pushed > 60):
-            subprocess.run([CTL, "shell", "set", "theme", json.dumps(info, separators=(",", ":"))],
-                           capture_output=True, timeout=10)
+            run(CTL, "shell", "set", "theme", json.dumps(info, separators=(",", ":")))
             last_theme, theme_pushed = info, time.time()
         payload = collect()
         stamp = dict(payload, t=0)  # skip pushes where only the timestamp moved, but refresh it each minute
         if stamp != last or payload["t"] - pushed > 60:
             # Luau's json.decode turns null into userdata, so leave missing values out entirely.
             payload = {k: v for k, v in payload.items() if v is not None}
-            subprocess.run([CTL, "shell", "set", "agents", json.dumps(payload, separators=(",", ":"))],
-                           capture_output=True, timeout=10)
+            run(CTL, "shell", "set", "agents", json.dumps(payload, separators=(",", ":")))
             last, pushed = stamp, payload["t"]
         if "--watch" not in sys.argv:
             return

@@ -19,27 +19,30 @@ type Metrics = {
     indicator: string,
     compact: boolean,
     occupiedBackground: boolean,
+    showColumnGroups: boolean,
     markerAlways: boolean,
     focusCue: boolean,
     separator: boolean,
+    tight: boolean,
 }
 
 local INDICATORS = { pills = true, underline = true, dots = true, numbers = true, minimal = true }
 
-local function metrics(ctx: Context, style: BarStyle, settings): Metrics
+local function metrics(ctx: Context, style: BarStyle, settings: { [string]: any }): Metrics
     local capsule = style.transparent and style.backgrounds
     local indicator = if INDICATORS[settings.indicator] then settings.indicator else "pills"
     local across = math.max(16, style.height - 4)
     local m = { across = across, item = if capsule and indicator ~= "pills" then across - 4 else across,
         icon = look.px(ctx, "icon"), slot = look.px(ctx, "slot"), scale = look.scale(ctx),
         vertical = style.vertical, capsule = capsule, indicator = indicator, compact = settings.compact == true,
-        occupiedBackground = settings.occupiedBackground == true,
-        markerAlways = false, focusCue = false, separator = true }
+        occupiedBackground = settings.occupiedBackground == true, showColumnGroups = settings.showColumnGroups == true,
+        markerAlways = false, focusCue = false, separator = true, tight = false }
     if look.workspaceMetrics then
         for key, value in look.workspaceMetrics(ctx, style, m) or {} do
             m[key] = value
         end
     end
+    m.showColumnGroups = m.showColumnGroups and not m.compact and ctx.data.barWindowLayout == true
     m.margin = (m.slot - m.icon) / 2
     return m
 end
@@ -69,7 +72,7 @@ local function labelColor(style: BarStyle, focused: boolean): Color
     if style.textColor ~= nil then
         return "foreground"
     end
-    return (focused and style.accents) and "accent" or (style.solidBlack and "#B8B8C0" or "secondaryForeground")
+    return (focused and style.accents) and "accent" or "secondaryForeground"
 end
 
 local function iconOpacity(item: BarItem, style: BarStyle, workspaceFocused: boolean): number
@@ -147,7 +150,7 @@ local function windowHelp(item: BarItem, bar: Bar): string
 end
 
 local function windowIcon(item: BarItem, workspace: BarWorkspace, bar: Bar, m: Metrics, shift: number)
-    local style = bar.style
+    local style = bar.style :: BarStyle
     local drag = bar.drag
     local glyph = { window = item.id, placeholder = "app.dashed", w = m.icon, h = m.icon,
         color = appHidden(item) and "error/0.32" or nil }
@@ -157,19 +160,19 @@ local function windowIcon(item: BarItem, workspace: BarWorkspace, bar: Bar, m: M
         look.windowIcon(icon, glyph, item, style, m)
     end
     local focusScale = item.focused and 1.1 or 1
-    icon.key = item.id
-    icon.scale = focusScale
-    icon.hoverScale = math.max(icon.hoverScale or 1, focusScale)
+    local slot = { key = item.id, w = icon.w, h = icon.h, radius = icon.radius, animate = icon.animate,
+        hoverAnimate = icon.hoverAnimate, scale = focusScale, hoverScale = math.max(icon.hoverScale or 1, focusScale),
+        target = "window " .. item.id, menu = true, preview = true, drag = true, help = windowHelp(item, bar) }
+    icon.key = item.id .. " icon"
+    icon.hoverScale = nil
     icon.dx = m.vertical and 0 or shift
     icon.dy = m.vertical and shift or 0
-    icon.target = "window " .. item.id
-    icon.menu = true
-    icon.preview = true
-    icon.drag = true
-    icon.help = windowHelp(item, bar)
     if drag ~= nil and contains(drag.icons, item.id) then
-        icon.border = "accent"
-        icon.borderWidth = 1.5
+        slot.border = "accent"
+        slot.borderWidth = 1.5
+    elseif m.showColumnGroups and item.activeTab then
+        slot.border = style.accents and "accent" or "foreground/0.6"
+        slot.borderWidth = 1
     end
     glyph.window = item.id
     glyph.opacity = (drag ~= nil and contains(drag.sources, item.id)) and 0.35 or iconOpacity(item, style, workspace.focused)
@@ -179,15 +182,16 @@ local function windowIcon(item: BarItem, workspace: BarWorkspace, bar: Bar, m: M
     end
     icon[#icon + 1] = ui.icon(glyph)
     if item.count > 1 then
-        icon.onClick = function(ctx) ctx.state.picker = item.id end
-        icon.popout = true
+        slot.onClick = function(ctx) ctx.state.picker = item.id end
+        slot.popout = true
         icon[#icon + 1] = countBadge(tostring(item.count), m)
     else
-        icon.onClick = "window focus " .. item.id
+        slot.onClick = "window focus " .. item.id
     end
     icon[#icon + 1] = notificationBadge(item, bar.badges, m)
     icon[#icon + 1] = hiddenIndicator(item, m)
-    return ui.stack(icon)
+    slot[1] = ui.stack(icon)
+    return ui.stack(slot)
 end
 
 local function separator(m: Metrics)
@@ -229,6 +233,13 @@ local function gapBefore(drag: BarDrag?, workspace: string): number?
     return nil
 end
 
+local function textWidth(ctx: Context, label): number?
+    if type(label.text) ~= "string" then
+        return nil
+    end
+    return (ctx.format.measure(label.text, { font = label.font, size = label.size, weight = label.weight }))
+end
+
 local function marker(ctx: Context, workspace: BarWorkspace, style: BarStyle, m: Metrics, occupied: boolean)
     if look.workspaceMarker then
         local custom = look.workspaceMarker(ctx, workspace, style, m, occupied)
@@ -246,13 +257,14 @@ local function marker(ctx: Context, workspace: BarWorkspace, style: BarStyle, m:
     end
     if m.indicator == "numbers" then
         local size = math.max(16, math.round(m.icon * 0.95))
+        local pad = if utf8.len(workspace.name) <= 1 then size * 0.32 else 5
+        local label = look.text{ text = workspace.name, size = look.px(ctx, "text"), weight = "medium",
+            color = if focused then "accentForeground" else "secondaryForeground",
+            maxWidth = if m.vertical then m.item - 10 else nil }
+        local width = textWidth(ctx, label)
         return ui.row{ h = size, radius = look.radius(size * 0.3),
             fill = if focused then "accent" else "foreground/0.1",
-            ui.box{ w = if utf8.len(workspace.name) <= 1 then size * 0.32 else 5, h = 1 },
-            look.text{ text = workspace.name, size = look.px(ctx, "text"), weight = "medium",
-                color = if focused then "accentForeground" else "secondaryForeground",
-                maxWidth = if m.vertical then m.item - 10 else nil },
-            ui.box{ w = if utf8.len(workspace.name) <= 1 then size * 0.32 else 5, h = 1 } }
+            ui.box{ w = pad, h = 1 }, label, ui.box{ w = pad, h = 1 } }, width and pad * 2 + width
     end
     local minimal = m.indicator == "minimal"
     local label = look.text{ text = workspace.name, size = look.px(ctx, "text"),
@@ -262,9 +274,12 @@ local function marker(ctx: Context, workspace: BarWorkspace, style: BarStyle, m:
             else labelColor(style, focused),
         maxWidth = m.vertical and m.item - 4 or nil, target = "workspace " .. workspace.id,
         help = omniwm.l10n("Focus workspace %@", workspace.name) }
-    return utf8.len(workspace.name) <= 2 and ui.stack{
-        w = m.vertical and m.item - 4 or (utf8.len(workspace.name) == 1 and 16 or 28) * m.scale,
-        h = m.icon, label } or label
+    if utf8.len(workspace.name) <= 2 then
+        return ui.stack{
+            w = m.vertical and m.item - 4 or (utf8.len(workspace.name) == 1 and 16 or 28) * m.scale,
+            h = m.icon, label }
+    end
+    return label, textWidth(ctx, label)
 end
 
 local function paint(pill, workspace: BarWorkspace, style: BarStyle, m: Metrics, occupied: boolean)
@@ -285,17 +300,26 @@ local function underline(pill, m: Metrics)
     return ui.stack{ key = pill.key, pill, bar }
 end
 
+local function columnGroup(icons: { Element }, first: number, last: number, gap: number, m: Metrics)
+    local group: Props = { gap = gap, radius = look.radius(5), border = "foreground/0.3", borderWidth = 1 }
+    for index = first, last do
+        group[#group + 1] = icons[index]
+    end
+    return line(m.vertical, group), #group * m.slot + (#group - 1) * gap
+end
+
 local function workspacePill(ctx: Context, workspace: BarWorkspace, bar: Bar, m: Metrics)
     local style = bar.style
     local dropTarget = bar.drag ~= nil and contains(bar.drag.workspaces, workspace.id)
     local gap = gapBefore(bar.drag, workspace.id)
     local half = math.min(8, m.icon * 0.4) / 2
-    local edge = if m.indicator == "pills" then 6 elseif m.indicator == "minimal" then 3 else 4
+    local edge = if m.tight then 3 elseif m.indicator == "pills" then 6 elseif m.indicator == "minimal" then 3 else 4
     local pill = { gap = if m.indicator == "pills" then 2 else 3, w = if m.vertical then m.item else nil,
         h = if m.vertical then nil else m.item }
     local children = { spacer(m.vertical, edge) }
     local sizes = { edge }
     local tiled, floating = {}, {}
+    local columns: { [number]: number }? = nil
     if not m.compact then
         for _, item in ipairs(workspace.windows) do
             if item.floating then
@@ -303,13 +327,18 @@ local function workspacePill(ctx: Context, workspace: BarWorkspace, bar: Bar, m:
             else
                 local index = #tiled + 1
                 tiled[index] = windowIcon(item, workspace, bar, m, gap and (index < gap and -half or half) or 0)
+                if m.showColumnGroups and item.column ~= nil then
+                    columns = columns or {}
+                    columns[index] = item.column
+                end
             end
         end
     end
     local occupied = #workspace.windows > 0
     local hasIcons = #tiled + #floating > 0
+    local mark, markWidth
     if m.compact or m.markerAlways or style.labels or not hasIcons then
-        local mark = marker(ctx, workspace, style, m, occupied)
+        mark, markWidth = marker(ctx, workspace, style, m, occupied)
         if mark.target == nil and not (mark[1] and mark[1].target) then
             mark.target = "workspace " .. workspace.id
             mark.help = omniwm.l10n("Focus workspace %@", workspace.name)
@@ -322,9 +351,24 @@ local function workspacePill(ctx: Context, workspace: BarWorkspace, bar: Bar, m:
             sizes[#children] = 5
         end
     end
-    for _, icon in ipairs(tiled) do
-        children[#children + 1] = icon
-        sizes[#children] = m.slot
+    local first = 1
+    while first <= #tiled do
+        local last = first
+        local column = columns and columns[first]
+        if columns and column ~= nil then
+            while columns[last + 1] == column do
+                last += 1
+            end
+        end
+        if last > first then
+            local group, span = columnGroup(tiled, first, last, pill.gap, m)
+            children[#children + 1] = group
+            sizes[#sizes + 1] = span
+        else
+            children[#children + 1] = tiled[first]
+            sizes[#sizes + 1] = m.slot
+        end
+        first = last + 1
     end
     if #floating > 0 then
         local rule = if #tiled > 0 then separator(m) else nil
@@ -340,9 +384,12 @@ local function workspacePill(ctx: Context, workspace: BarWorkspace, bar: Bar, m:
     sizes[#children] = edge
     paint(pill, workspace, style, m, occupied)
     local length: number? = math.max(0, #children - 1) * pill.gap
+    local span = length
     for index, child in ipairs(children) do
         local size = sizes[index]
         length = if length and size then length + size else nil
+        local across = size or (child == mark and not m.vertical and markWidth)
+        span = if span and across then span + across else nil
         pill[#pill + 1] = child
     end
     pill.key = workspace.id
@@ -361,7 +408,8 @@ local function workspacePill(ctx: Context, workspace: BarWorkspace, bar: Bar, m:
     if m.indicator == "underline" and workspace.focused and style.accents then
         node = underline(node, m)
     end
-    return node, { workspace = workspace, occupied = occupied, tiled = #tiled, floating = #floating, length = length }
+    return node, { workspace = workspace, occupied = occupied, tiled = #tiled, floating = #floating, length = length,
+        span = span }
 end
 
 local function findItem(bar: Bar, id: string): BarItem?
@@ -383,30 +431,43 @@ local function hiddenBadge()
         ui.box{ w = 3, h = 1 } }
 end
 
-function render(ctx: Context)
-    local bar = ctx.data.bar
-    local m = metrics(ctx, bar.style, ctx.data.settings or {})
-    local pills = { gap = if m.indicator ~= "pills" then 2 else 6 }
+local function strip(ctx: Context, bar: Bar, m: Metrics)
+    local pills = { gap = if m.tight or m.indicator ~= "pills" then 2 else 6 }
     local cells = {}
+    local length: number? = 0
     for _, workspace in ipairs(bar.workspaces) do
         if bar.island == "all" or workspace.focused == (bar.island == "active") then
             local node, cell = workspacePill(ctx, workspace, bar, m)
             pills[#pills + 1] = node
             cells[#cells + 1] = cell
+            length = if length and cell.span then length + cell.span else nil
         end
+    end
+    return pills, cells, length and length + math.max(0, #pills - 1) * pills.gap
+end
+
+function render(ctx: Context)
+    local bar = ctx.data.bar
+    local m = metrics(ctx, bar.style, ctx.data.settings or {})
+    local pills, cells, length = strip(ctx, bar, m)
+    local capsule = m.capsule and m.indicator ~= "pills"
+    if bar.workspacesRoom and length and length + (if capsule then 4 else 0) > bar.workspacesRoom then
+        m.tight = true
+        pills, cells = strip(ctx, bar, m)
     end
     if look.workspaceGroup then
         local custom = look.workspaceGroup(ctx, pills, cells, bar.style, m)
         if custom then
-            return custom
+            return if m.vertical then custom else ui.row{ scroll = true, custom }
         end
     end
-    if m.capsule and m.indicator ~= "pills" then
+    if capsule then
         pills.radius = look.radius(6 * m.scale)
         pills.fill = "foreground/0.06"
         pills[if m.vertical then "w" else "h"] = m.across
         pills.pad = 2
     end
+    pills.scroll = not m.vertical
     return line(m.vertical, pills)
 end
 

@@ -67,13 +67,63 @@ printf '%s\n' "$err" | grep -q '^bar: error: unknown look "sky"' || fail "an unk
 
 run --help | grep -q 'On Linux the look is the Quickshell island' || fail "the help does not mention Linux"
 
-# macOS: OmniWM's path, unchanged, never calls qs.
+# macOS: OmniWM's path against a fake omniwmctl + shell.luau, never calls qs.
 : >"$tmp/calls"
-if err=$(BAR_OS=Darwin BAR_QS="$tmp/qs" HOME="$tmp" bash "$bar" arcade 2>&1); then
-    [ -x /Applications/OmniWM.app/Contents/MacOS/omniwmctl ] || fail "macOS without OmniWM passed: $err"
-else
-    [ "$err" = "bar: OmniWM isn't installed" ] || [ -x /Applications/OmniWM.app/Contents/MacOS/omniwmctl ] || fail "macOS said: $err"
+mkdir -p "$tmp/.config/omniwm/shell"
+cat >"$tmp/.config/omniwm/shell/shell.luau" <<'EOF'
+return {
+    profile = "phosphor",
+    profiles = {},
+}
+EOF
+cat >"$tmp/omniwmctl" <<'EOF'
+#!/usr/bin/env bash
+dir=$(dirname "$0")
+echo "$*" >>"$dir/omni_calls"
+[ "$1 $2" = "shell profile" ] || { echo "fake omniwmctl: $*" >&2; exit 2; }
+luau="$HOME/.config/omniwm/shell/shell.luau"
+now="$(sed -n 's/^[[:space:]]*profile = "\([^"]*\)".*/\1/p' "$luau")"
+if [ "$3" = "$now" ]; then
+  echo "ignored: no_change"
+  exit 1
 fi
+cat >"$luau" <<EOC
+return {
+    profile = "$3",
+    profiles = {},
+}
+EOC
+echo "ok"
+EOF
+chmod +x "$tmp/omniwmctl"
+
+run_mac() {
+    BAR_OS=Darwin BAR_QS="$tmp/qs" BAR_CTL="$tmp/omniwmctl" HOME="$tmp" bash "$bar" "$@"
+}
+
+out=$(run_mac) || fail "macOS bar listing failed"
+printf '%s\n' "$out" | grep -q '^\* phosphor ' || fail "macOS listing does not mark phosphor: $out"
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 8 ] || fail "macOS listing is not eight looks: $out"
+
+out=$(run_mac phosphor) || fail "macOS bar on already-active look failed (no_change)"
+[ "$out" = "bar: phosphor" ] || fail "macOS bar no_change said: $out"
+
+out=$(run_mac next) || fail "macOS bar next failed"
+[ "$out" = "bar: liner" ] || fail "macOS next from phosphor is not liner: $out"
+
+out=$(run_mac crew) || fail "macOS bar crew failed"
+[ "$out" = "bar: crew" ] || fail "macOS bar crew said: $out"
+grep -q '^shell profile wayline$' "$tmp/omni_calls" || fail "crew did not map to wayline: $(cat "$tmp/omni_calls")"
+out=$(run_mac) || fail "macOS listing after crew failed"
+printf '%s\n' "$out" | grep -q '^\* crew ' || fail "macOS listing did not map wayline back to crew: $out"
+
+out=$(run_mac prev) || fail "macOS bar prev failed"
+[ "$out" = "bar: blueprint" ] || fail "macOS prev from crew is not blueprint: $out"
+
+if err=$(BAR_OS=Darwin BAR_QS="$tmp/qs" BAR_CTL="$tmp/missing" HOME="$tmp" bash "$bar" arcade 2>&1); then
+    fail "macOS without OmniWM passed: $err"
+fi
+[ "$err" = "bar: OmniWM isn't installed" ] || fail "macOS without OmniWM said: $err"
 [ ! -s "$tmp/calls" ] || fail "the macOS path called qs"
 
 echo "BAR_TEST_PASS"

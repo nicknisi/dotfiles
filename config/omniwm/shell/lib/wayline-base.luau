@@ -238,8 +238,18 @@ local function utilityPanel(ctx, m, library, title, symbol, width)
     local content = library.content(ctx, inner, m)
     local header
     if m then
-        header = table.remove(content, 1)
-        header[1].weight = "bold"
+        for index, child in ipairs(content) do
+            local first = child[1]
+            if first and first.text ~= nil then
+                header = table.remove(content, index)
+                break
+            end
+        end
+        if header then
+            header[1].weight = "bold"
+        else
+            header = ui.row{ w = inner, ui.text{ text = title, size = 14, weight = "bold" } }
+        end
         if m.power == nil or (m.power and (not m.devices or #m.devices > 0)) then
             content[1] = statsCard(inner, content[1])
         end
@@ -1234,7 +1244,7 @@ return {
     hiddenIndicator = function(item)
         local full = item.count > 0 and item.hidden == item.count
         return ui.stack{ align = "bottomLeading", dx = -1, dy = 1, w = 10, h = 10, radius = 5,
-            fill = full and "badge" or "surface", border = full and nil or "badge", borderWidth = 1,
+            fill = full and "badge" or "surface", border = if full then nil else "badge", borderWidth = 1,
             ui.symbol{ name = full and "eye.slash.fill" or "eye.slash", size = 6, weight = "bold",
                 color = full and "background" or "badge" } }
     end,

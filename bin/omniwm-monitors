@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Add OmniWM per-display overrides for any display that lacks them.
 
 OmniWM's single-window size only takes a fixed WIDTHxHEIGHT, and its top gap
@@ -143,9 +143,54 @@ def main(dry_run):
     print(f"updated top gaps / added {len(additions)} override(s) in {SETTINGS}")
 
 
+def should_apply(line, last_bar):
+    """Return (apply, next_bar_state) for an ndjson line from `omniwmctl subscribe`."""
+    try:
+        msg = json.loads(line)
+    except json.JSONDecodeError:
+        return False, last_bar
+    ch = msg.get("channel")
+    if ch == "workspace-bar":
+        monitors = msg.get("result", {}).get("payload", {}).get("monitors", [])
+        state = {m["id"]: m.get("enabled") for m in monitors if "id" in m}
+        return state != last_bar, state
+    return ch == "display-changed", last_bar
+
+
+def self_check():
+    bar_on = json.dumps({"channel": "workspace-bar", "result": {"payload": {"monitors": [{"id": "d1", "enabled": True}]}}})
+    bar_off = json.dumps({"channel": "workspace-bar", "result": {"payload": {"monitors": [{"id": "d1", "enabled": False}]}}})
+    assert should_apply('{"kind":"subscribe"}', None) == (False, None)
+    assert should_apply("not-json", {"d1": True}) == (False, {"d1": True})
+    assert should_apply('{"channel":"display-changed"}', {"d1": True}) == (True, {"d1": True})
+    assert should_apply(bar_on, None) == (True, {"d1": True})
+    assert should_apply(bar_on, {"d1": True}) == (False, {"d1": True})
+    assert should_apply(bar_off, {"d1": True}) == (True, {"d1": False})
+
+
+def watch():
+    """Handle display-changed and workspace-bar enabled toggles in-process without re-execing per event."""
+    proc = subprocess.Popen(
+        [CTL, "subscribe", "display-changed,workspace-bar", "--reconnect", "--format", "ndjson"],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    last_bar = None
+    for line in proc.stdout:
+        apply_now, last_bar = should_apply(line, last_bar)
+        if not apply_now:
+            continue
+        try:
+            main(False)
+        except (OSError, subprocess.SubprocessError) as err:
+            print(f"omniwm-monitors: {err}", file=sys.stderr)
+    sys.exit(proc.wait())
+
+
 if __name__ == "__main__":
+    self_check()
     if not os.access(CTL, os.X_OK):
         sys.exit(0)
     if "--watch" in sys.argv:
-        os.execv(CTL, [CTL, "watch", "display-changed,workspace-bar", "--reconnect", "--exec", os.path.abspath(__file__)])
+        watch()
     main("--dry-run" in sys.argv)

@@ -1,8 +1,9 @@
--- A Dynamic Island around the MacBook notch.
--- Collapsed it hugs the notch and grows "wings" only when there's something to show (a meeting about
--- to start, music playing, a keep-awake timer; agents stay in the bar). Click to expand into now playing
--- (spinning cover, live bars, synced lyrics, controls) plus meeting/agents/awake chips. On its own it only
--- pops open for a few seconds when a meeting is about to start or you switch theme packs.
+-- A Dynamic Island around the MacBook notch, and as a centered pill on non-notch displays.
+-- Collapsed it hugs the notch (or sits centered in the bar) and grows "wings" only when there's something
+-- to show (a meeting about to start, music playing, a keep-awake timer; agents stay in the bar). Click to
+-- expand into now playing (spinning cover, live bars, synced lyrics, controls) plus meeting/agents/awake
+-- chips. On its own it only pops open for a few seconds when a meeting is about to start or you switch
+-- theme packs.
 interval = 1
 
 local shapes = require("../lib/shapes")
@@ -10,6 +11,8 @@ local awake = require("../lib/awake")
 
 local WING = 34
 local OPEN_W = 470
+local PILL_W = 120 -- collapsed width on displays without a physical notch
+local PILL_H = 32
 local PEEK = 5 -- seconds a live moment keeps the island open
 local SPRING = { response = 0.38, bounce = 0.22 }
 -- The bar look sets the island's voice: Phosphor speaks in accent-coloured Monaspace like a terminal.
@@ -185,9 +188,10 @@ local function expanded(ctx, media, d, next, width: number)
         -- Liner notes: the current lyric line, handwritten-italic and quoted; each new line drifts in.
         local line = lyric(ctx, media)
         if line then
-            rows[#rows + 1] = ui.text{ key = "lyric-" .. line, text = if PHOSPHOR then "♪ " .. line else "“" .. line .. "”", font = LYRIC_FONT,
-                size = 15, color = WHITE, maxWidth = width, marquee = true,
-                appear = { opacity = 0, dy = 8, animate = SPRING } }
+            rows[#rows + 1] = ui.row{ key = "lyric-" .. line, scroll = true, marquee = true, maxWidth = width,
+                appear = { opacity = 0, dy = 8, animate = SPRING },
+                ui.text{ text = if PHOSPHOR then "♪ " .. line else "“" .. line .. "”", font = LYRIC_FONT,
+                    size = 15, color = WHITE } }
         end
     end
     local chips = { gap = 8 }
@@ -217,8 +221,10 @@ end
 
 function render(ctx)
     local island = ctx.data.island
-    if not island or not island.notch then return ui.box{ w = 0, h = 0 } end
+    if not island then return ui.box{ w = 0, h = 0 } end
     local notch = island.notch
+    local w = if notch then notch.w else PILL_W
+    local h = if notch then notch.h else PILL_H
     local media = ctx.data.media
     if media and media.title == "" then media = nil end
     local d, next = agents(ctx), meeting(ctx)
@@ -226,22 +232,32 @@ function render(ctx)
     local open = ctx.state.open or peeking
     local left, right = wings(ctx, media, next)
 
-    local capsule = { key = "capsule", align = "top", radius = notch.h / 2, fill = "#000000", animate = SPRING,
-        onClick = function(c) c.state.open = not c.state.open end,
-        onOutsidePress = function(c) c.state.open = false end,
+    local barH = ctx.data.bar and ctx.data.bar.style and ctx.data.bar.style.height
+    local capsule = { key = "capsule", align = "top", radius = h / 2, fill = "#000000", animate = SPRING,
+        onClick = function(c)
+            if open then c.state.open, c.state.peekUntil = false, nil else c.state.open = true end
+        end,
+        onOutsidePress = if open then function(c) c.state.open, c.state.peekUntil = false, nil end else nil,
     }
+    if not notch then
+        capsule.dy = if barH then math.max(0, math.floor((barH - PILL_H) / 2)) else 4
+        capsule.border = if PHOSPHOR then "accent/0.35" else "foreground/0.14"
+        capsule.borderWidth = 1
+    end
     if open then
         local content = expanded(ctx, media, d, next, OPEN_W - 36)
         capsule.w, capsule.radius, capsule.pad = OPEN_W, 30, 18
-        capsule[1] = ui.column{ gap = 0, center = false, ui.box{ w = 1, h = notch.h - 10 }, content }
+        capsule[1] = if notch
+            then ui.column{ gap = 0, center = false, ui.box{ w = 1, h = notch.h - 10 }, content }
+            else content
     elseif left then
-        capsule.w, capsule.h = notch.w + 2 * WING, notch.h
-        capsule[1] = ui.row{ w = notch.w + 2 * WING, h = notch.h,
-            ui.stack{ w = WING, h = notch.h, left }, ui.box{ w = notch.w, h = 1 }, ui.stack{ w = WING, h = notch.h, right } }
+        capsule.w, capsule.h = w + 2 * WING, h
+        capsule[1] = ui.row{ w = w + 2 * WING, h = h,
+            ui.stack{ w = WING, h = h, left }, ui.box{ w = w, h = 1 }, ui.stack{ w = WING, h = h, right } }
     else
-        capsule.w, capsule.h = notch.w, notch.h -- nothing to show: just the notch
+        capsule.w, capsule.h = w, h -- nothing to show: just the notch (or compact pill on non-notch displays)
     end
-    -- align/dx only position children inside a stack; centre the capsule on the notch, hugging the top edge.
-    capsule.dx = notch.x + notch.w / 2 - island.size.w / 2
+    -- align/dx only position children inside a stack; centre on the notch (or the island window without one).
+    capsule.dx = if notch then notch.x + notch.w / 2 - island.size.w / 2 else 0
     return ui.stack{ w = island.size.w, h = island.size.h, ui.box(capsule) }
 end
