@@ -18,6 +18,8 @@ export VIM_TMP="$HOME/.vim-tmp"
 export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/config"
 # pi launch_browser runs windowless Chrome; PI_BROWSER_HEADED=1 pi to watch it
 export PI_COMPUTER_USE_CHROME_EXECUTABLE="$DOTFILES/bin/chrome-headless"
+# pi asks for a 1-hour prompt cache, so a break under an hour still hits the cache
+export PI_CACHE_RETENTION=long
 
 [[ -d "$CACHEDIR" ]] || mkdir -p "$CACHEDIR"
 [[ -d "$VIM_TMP" ]] || mkdir -p "$VIM_TMP"

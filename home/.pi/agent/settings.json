@@ -2,6 +2,68 @@
   "compaction": {
     "enabled": true,
     "keepRecentTokens": 30000,
+    "modelOverrides": {
+      "anthropic/claude-fable-5-2": {
+        "reserveTokens": 400000
+      },
+      "anthropic/claude-haiku-5-5": {
+        "reserveTokens": 400000
+      },
+      "anthropic/claude-opus-5": {
+        "reserveTokens": 400000
+      },
+      "anthropic/claude-opus-5-5": {
+        "reserveTokens": 400000
+      },
+      "anthropic/claude-sonnet-5": {
+        "reserveTokens": 400000
+      },
+      "anthropic/claude-sonnet-5-5": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-fable-5-2": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-opus-5": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-opus-5-5": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-sonnet-5": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-sonnet-5-5": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/gpt-6-astra": {
+        "reserveTokens": 450000
+      },
+      "cloudflare-ai-gateway/gpt-6-luna": {
+        "reserveTokens": 450000
+      },
+      "cloudflare-ai-gateway/gpt-6-sol": {
+        "reserveTokens": 450000
+      },
+      "cloudflare-ai-gateway/gpt-6.2-astra": {
+        "reserveTokens": 450000
+      },
+      "cloudflare-ai-gateway/gpt-6.2-sol": {
+        "reserveTokens": 450000
+      },
+      "cloudflare-ai-gateway/workers-ai/@cf/zai-org/glm-5.3": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-4-carbon": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-4-neon": {
+        "reserveTokens": 448576
+      }
+    },
     "reserveTokens": 16384
   },
   "defaultModel": "gemini-4-neon",
