@@ -17,6 +17,7 @@ codex = "latest"
 # npm packages
 "npm:@earendil-works/pi-coding-agent" = "latest"
 "npm:wrangler" = "latest"
+"npm:cf" = "latest"
 "npm:greptile" = "latest"
 "npm:workos" = "latest"
 
