@@ -4,6 +4,7 @@
       "openai-codex/gpt-6-astra",
       "openai-codex/gpt-6.1-sol",
       "cloudflare-ai-gateway/gpt-6-astra",
+      "cloudflare-ai-gateway/gpt-6.3-astra",
       "cloudflare-ai-gateway/gpt-6-luna",
       "cloudflare-ai-gateway/gpt-6-sol",
       "cloudflare-ai-gateway/gpt-6-terra",
