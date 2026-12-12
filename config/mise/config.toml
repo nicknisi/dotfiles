@@ -16,6 +16,7 @@ codex = "latest"
 
 # npm packages
 "npm:@earendil-works/pi-coding-agent" = "latest"
+"npm:@nicknisi/secondlook" = "latest"
 "npm:wrangler" = "latest"
 "npm:cf" = "latest"
 "npm:greptile" = "latest"
@@ -490,6 +491,7 @@ run = '"${DOTFILES_DIR:-${DOTFILES:-$HOME/Developer/dotfiles}}/bin/update-all"'
 idiomatic_version_file_enable_tools = ["node"]
 minimum_release_age_excludes = [
   "npm:@earendil-works/pi-coding-agent",
+  "npm:@nicknisi/secondlook",
   "github:nicknisi/diffdad",
   "github:nicknisi/fleet",
   "github:nicknisi/tm",

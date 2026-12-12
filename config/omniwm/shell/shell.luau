@@ -1,5 +1,5 @@
 return {
-    profile = "phosphor",
+    profile = "bridge",
     profiles = {
         celestial = {
             center = {
@@ -66,7 +66,23 @@ return {
                 displays = "all",
                 fullscreen = "hide",
             },
-            theme = "native",
+            center = {},
+            leading = {
+                "apple-menu",
+                "app-menu",
+                "workspaces",
+                "scratchpads",
+                "active-window",
+            },
+            trailing = {
+                "prairie",
+                "agents",
+                "omniwm",
+                "status",
+                "notifications",
+                "fantastical",
+                "control-center",
+            },
         },
         wayline = {
             center = {},

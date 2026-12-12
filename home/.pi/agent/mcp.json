@@ -70,6 +70,12 @@
         "clientId": "387624527059.11624337656930",
         "callbackUrl": "http://localhost:8787/callback"
       }
+    },
+    "nurb": {
+      "url": "http://127.0.0.1:7373/mcp",
+      "headers": {
+        "Authorization": "Bearer ${NURB_API_TOKEN}"
+      }
     }
   }
 }
