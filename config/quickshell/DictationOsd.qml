@@ -4,14 +4,14 @@ import Quickshell.Wayland
 import qs.Commons
 import "lib/Dictation.js" as Dictation
 
-// VoxtypeOsd.qml - the bottom popup for dictation from the voxtype daemon, in
+// DictationOsd.qml - the bottom popup for dictation from the Hex API, in
 // the classic bar modes.
 //
-// A passive view of the existing daemon. Copilot still records and types
-// through voxtype directly. Launcher-owned recordings already have their UI.
+// A passive view of the shared Hex session. Copilot records and pastes
+// through the launcher's VoiceSession. Launcher-owned recordings already have their UI.
 // Which surface shows a session is lib/Dictation.js: this window in pill,
 // full and rail, the island's dict state in island mode (PLAN M3). The card
-// itself is VoxtypeCard.qml, so tests/voxtype-osd.sh can build it offscreen.
+// itself is DictationCard.qml, so tests/dictation-osd.sh can build it offscreen.
 //
 // Input policy: no keyboard focus, no exclusive zone, an empty input region.
 // Dictation types into the focused window, so this must never take focus or
@@ -31,12 +31,12 @@ PanelWindow {
     margins.bottom: screen ? Math.round(screen.height * 0.1) : 64
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: "quickshell-voxtype-osd"
+    WlrLayershell.namespace: "quickshell-dictation-osd"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {}
 
-    VoxtypeCard {
+    DictationCard {
         anchors.fill: parent
         voice: root.voice
         phase: root.phase

@@ -323,6 +323,20 @@ Scope {
         function inspectConversation(): string { return host.inspectConversation() }
         function voiceHold(): string { return host.voiceHold() }
         function voiceRelease(): string { return host.voiceRelease() }
+        function dictationToggle(): string {
+            const voice = host.voice
+            if (voice.busy && voice.target !== "desktop") return "error: launcher dictation is active"
+            if (voice.busy) { voice.stop(); return "ok" }
+            return voice.start("desktop") ? "ok" : "error: Hex is unavailable or busy"
+        }
+        function dictationStop(): string {
+            if (host.voice.target === "desktop") host.voice.stop()
+            return "ok"
+        }
+        function dictationCancel(): string {
+            if (host.voice.target === "desktop") host.voice.cancel()
+            return "ok"
+        }
         // The screenshot sandbox has no keyboard: Enter on the selected row,
         // so a shot can open what a row opens (the Codex view). Refused
         // outside SHELL_SANDBOX=1.

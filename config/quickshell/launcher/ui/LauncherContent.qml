@@ -55,7 +55,7 @@ Item {
     readonly property Item selectedRow: list.currentItem ? list.currentItem.row : null
 
     // The sandbox's voice fixture (launcherVoice: phase, trigger, level,
-    // history, text) stands in for the voice session, which needs voxtype.
+    // history, text) stands in for the voice session, which needs Hex.
     readonly property var fixtureVoice: {
         const f = Fixture.data.launcherVoice;
         if (!f) return null;
@@ -199,7 +199,7 @@ Item {
             Text {
                 visible: content.voiceActive
                 anchors.verticalCenter: parent.verticalCenter
-                text: !content.voice ? "" : content.voice.phase === "starting" ? "Starting voxtype…" : content.voice.phase === "transcribing" ? "Finishing transcript…"
+                text: !content.voice ? "" : content.voice.phase === "starting" ? "Starting Hex…" : content.voice.phase === "transcribing" ? "Finishing transcript…"
                     : content.voiceTrigger === "hold" ? "Release to finish" : "↵ to finish"
                 color: Tokens.inkDim
                 font.family: "Adwaita Sans"
@@ -648,7 +648,7 @@ Item {
             const v = content.voice;
             if (v && v.phase === "listening") return content.voiceTrigger === "hold" ? "Listening… release to finish" : "Listening… tap the hotkey again or press ↵ to finish";
             if (v && v.phase === "transcribing") return "Finishing transcript…";
-            if (v && v.phase === "starting") return "Starting voxtype…";
+            if (v && v.phase === "starting") return "Starting Hex…";
             if (e.pending && e.showLoading) return "Searching…";
             if (e.errorMessage) return "Needs attention: " + e.errorMessage;
             return e.statusMessage;

@@ -54,7 +54,7 @@ PY
 
 # No session bus, compositor or real app tools. Only mkdir, the picker writer
 # and read-only extension scans can execute. Probes and launches fail closed.
-for command in sh bash python3 hyprctl voxtype codex claude chatgpt curl wget git fd cliphist wl-copy wl-paste wtype ydotool xdg-open uwsm-app ghostty notify-send systemctl loginctl capture theme clipboard-list uwsm rm; do
+for command in sh bash python3 hyprctl hex codex claude chatgpt curl wget git fd cliphist wl-copy wl-paste wtype ydotool xdg-open uwsm-app ghostty notify-send systemctl loginctl capture theme clipboard-list uwsm rm; do
     printf '#!/bin/sh\nexit 1\n' > "$tmp/bin/$command"
     chmod +x "$tmp/bin/$command"
 done

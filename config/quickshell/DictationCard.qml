@@ -3,7 +3,7 @@ import qs.Commons
 import qs.Ui
 import "launcher/ui"
 
-// VoxtypeCard.qml - what VoxtypeOsd.qml draws: the phase and the daemon's
+// DictationCard.qml - what DictationOsd.qml draws: the phase and the daemon's
 // loudness as a wave. A plain Item, so the offscreen test can build it.
 Item {
     id: root
@@ -22,7 +22,7 @@ Item {
         color: ShellColor.menu.background
         borderSpec: Border.controlSpec("focus", ShellColor.menu.text, ShellColor.accent)
         Accessible.role: Accessible.StaticText
-        Accessible.name: "Voxtype: " + root.label
+        Accessible.name: "Hex: " + root.label
 
         Row {
             x: 22; y: 16
@@ -44,7 +44,7 @@ Item {
             }
         }
         VoiceWave {
-            objectName: "voxtypeWave"
+            objectName: "dictationWave"
             x: 22; y: 43
             width: parent.width - 44; height: 40
             visible: root.shown

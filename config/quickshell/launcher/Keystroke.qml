@@ -59,8 +59,8 @@ Item {
   // outside clicks use cancel() and never start recording.
   function close() {
     if (root.opened && !root.dmenuActive && root.voiceEnabled && !root.confirmPending) {
-      if (voice.phase === "starting" || voice.phase === "listening") { root.voiceStop(); return }
-      if (voice.phase === "transcribing") return
+      if (voice.active && (voice.phase === "starting" || voice.phase === "listening")) { root.voiceStop(); return }
+      if (voice.active && voice.phase === "transcribing") return
       if (root.voiceSettings.secondTap === "voice" && root.voiceBegin("tap")) return
     }
     root.cancel()
@@ -244,20 +244,29 @@ Item {
   }
 
   // ----------------------------------------------------------------- voice
-  // Dictation through an optional local voxtype daemon. Two ways in: hold the
+  // Dictation through the local Hex API. Two ways in: hold the
   // palette hotkey (Hyprland long-press bind → voiceHold; its release bind or
   // the modifier's own release → stop), or tap the hotkey again while the
   // palette is open (a further tap stops). Enter finishes recording; a fresh
   // Enter after transcription runs the visible selection. Replies never execute.
   VoiceSession {
-    id: voxtypeVoice
+    id: hexVoice
     host: root
+    onStarted: root.voiceStarted()
     onPartial: function(text) { root.voiceLive(text) }
     onTranscribed: function(text) { root.voiceTranscribed(text) }
-    onNothingHeard: { root.dictationPending = ""; if (root.opened) root.statusMessage = "Nothing heard" }
-    onFailed: function(message) { root.dictationPending = ""; if (root.opened) root.errorMessage = message }
+    onNothingHeard: {
+      root.clearVoiceInput()
+      root.dictationPending = ""
+      if (root.opened && voice.target === "launcher") root.statusMessage = "Nothing heard"
+    }
+    onFailed: function(message) {
+      root.dictationPending = ""
+      if (root.opened && voice.target === "launcher") { root.clearVoiceInput(); root.errorMessage = message }
+      else Quickshell.execDetached(["notify-send", "--", "Hex dictation", message])
+    }
   }
-  readonly property var voice: voxtypeVoice
+  readonly property var voice: hexVoice
   readonly property var voiceSchema: [
     { key: "enabled", type: "boolean", label: "Voice command integration", "default": true,
       description: "Hold the palette hotkey, or tap it again while the palette is open, to dictate the query" },
@@ -540,6 +549,7 @@ Item {
       root.voiceStop()
     } else clipboardTransfer.submit(search.text, alternate)
   }
+  property bool voiceInputStarted: false
   property string voiceRawText: ""
   readonly property bool liveText: voice.active && search.text.length > 0
   function voiceLive(text) {
@@ -567,20 +577,32 @@ Item {
       }
     }
   }
+  function voiceStarted() {
+    if (voice.target !== "launcher") return
+    root.voiceInputStarted = true
+    if (root.providerViewActive && providerView.item && typeof providerView.item.beginVoice === "function") providerView.item.beginVoice()
+    else { search.text = ""; root.edited() }
+  }
+  function clearVoiceInput() {
+    if (!root.voiceInputStarted || root.voiceDiscard || !root.opened || voice.target !== "launcher") return
+    root.voiceInputStarted = false
+    root.voiceRawText = ""
+    if (root.providerViewActive && providerView.item && typeof providerView.item.transcript === "function") providerView.item.transcript("", true)
+    else { search.text = ""; root.edited() }
+  }
   function voiceBegin(trigger) {
-    if (!root.voiceEnabled || !root.opened || root.dmenuActive || root.confirmPending || voice.active) return false
+    if (!root.voiceEnabled || !root.opened || root.dmenuActive || root.confirmPending || voice.busy || voice.settling) return false
+    root.voiceInputStarted = false
+    if (!voice.start()) return false
     root.voiceTrigger = trigger
     root.voiceDiscard = false
     root.voiceRawText = ""
     root.dictationPending = ""
-    if (root.providerViewActive && providerView.item && typeof providerView.item.beginVoice === "function") providerView.item.beginVoice()
-    else { search.text = ""; root.edited() }
     root.errorMessage = ""
     root.statusMessage = ""
-    var started = voice.start()
-    return started
+    return true
   }
-  function voiceStop() { if (voice.phase === "starting" || voice.phase === "listening") voice.stop() }
+  function voiceStop() { if (voice.active && (voice.phase === "starting" || voice.phase === "listening")) voice.stop() }
   function voiceCancel() {
     root.voiceRawText = ""
     root.dictationPending = ""
@@ -588,6 +610,7 @@ Item {
     if (voice.active) voice.cancel()
   }
   function voiceTranscribed(raw) {
+    root.voiceInputStarted = false
     if (!root.opened || root.voiceDiscard) return
     if (root.providerViewActive && providerView.item) { if (typeof providerView.item.transcript === "function") providerView.item.transcript(raw, true); return }
     root.voiceRawText = String(raw || "")
@@ -1466,8 +1489,8 @@ Item {
       confirm: root.confirmPending ? String(root.confirmPending.confirmText || "") : "",
       actions: !!(root.attachedView && root.attachedView.cardItem && root.attachedView.cardItem.menuOpen),
       hotkeys: { path: root.hotkeysPath, known: root.hotkeysKnown, entries: root.hotkeys.entries, capturing: root.capturing, chord: root.captureChord, check: root.captureCheck },
-      voice: { backend: "voxtype", state: voice.phase, trigger: root.voiceTrigger, enabled: root.voiceEnabled, detected: voice.detected, version: voice.version,
-               command: voice.command, daemon: voice.daemonState, bindings: root.voiceBindingsStatus, frames: voice.history.length, live: voice.liveText } })
+      voice: { backend: "hex", state: voice.phase, trigger: root.voiceTrigger, enabled: root.voiceEnabled, detected: voice.detected, version: voice.version,
+               target: voice.target, daemon: voice.daemonState, bindings: root.voiceBindingsStatus, frames: voice.history.length, live: voice.liveText } })
   }
 
   // ------------------------------------------------------------------ view

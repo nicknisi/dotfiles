@@ -85,6 +85,34 @@ Scope {
         check(host.bindingsPath === Quickshell.env("HOME") + "/.config/hypr/launcher-voice.lua", "dedicated voice bindings")
         wrapper.open()
         check(host.opened, "wrapper open")
+        wrapper.query("keep this query")
+        check(!host.voiceBegin("tap") && JSON.parse(host.inspect()).query === "keep this query", "unavailable Hex never erases input")
+        host.voiceInputStarted = false
+        host.voice.failed("dictation-busy")
+        check(JSON.parse(host.inspect()).query === "keep this query", "rejected API start preserves input")
+        host.voiceDiscard = false
+        host.voice.target = "launcher"
+        host.voice.phase = "listening"
+        host.voice.started()
+        host.voice.partial("unconfirmed words")
+        check(JSON.parse(host.inspect()).query === "unconfirmed words", "partials preview in the query")
+        host.voice.phase = "idle"
+        host.voice.nothingHeard()
+        check(JSON.parse(host.inspect()).query === "", "empty final transcript removes provisional input")
+        host.voice.phase = "listening"
+        host.voice.started()
+        host.voice.partial("failed words")
+        host.voice.phase = "idle"
+        host.voice.failed("microphone-lost")
+        check(JSON.parse(host.inspect()).query === "", "failed capture removes provisional input")
+        wrapper.query("keep desktop query")
+        host.voice.target = "desktop"; host.voice.phase = "listening"
+        host.voiceStop()
+        check(host.voice.phase === "listening", "launcher stop cannot finish desktop capture")
+        check(!host.voiceBegin("tap") && JSON.parse(host.inspect()).query === "keep desktop query", "desktop capture blocks launcher without erasing input")
+        host.voice.phase = "idle"; host.voice.target = "launcher"
+        host.errorMessage = ""; host.statusMessage = ""
+        wrapper.query("")
         const panel = wrapper.freePanel
         check(panel && panel.color.a === 0, "launcher window stays transparent")
         check(!wrapper.islandHosting && host.hostKind === "panel" && host.attachedView !== null, "outside island mode the free panel shows the content")

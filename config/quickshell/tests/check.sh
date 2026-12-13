@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
 luajit "$root/../hypr/tests/style.lua" "$root/../hypr/hyprland.lua" "$root/../../themes/"*/hyprland.lua
-# The Copilot key's latch resets when the island's Stop ends dictation (M3 review).
+# Hex dictation: Copilot/Right Ctrl hold, latch, and recovery after an external stop.
 (cd "$root/../.." && luajit config/hypr/tests/copilot.lua)
 bash "$root/tests/menu-keys.sh"
 # The classic bars (PLAN M4): BarView's layout, material, drags and every
@@ -14,7 +14,7 @@ bash "$root/tests/menu-keys.sh"
 # The host itself (Hosts/AnchoredView) runs in check.qml below.
 bash "$root/tests/bar-drag.sh"
 bash "$root/launcher/tests/check.sh"
-bash "$root/tests/voxtype-osd.sh"
+bash "$root/tests/dictation-osd.sh"
 node "$root/tests/clipboard-model.cjs"
 node "$root/tests/window-switcher-model.cjs"
 python3 -B "$root/tests/battery-top-up.py"
@@ -44,7 +44,7 @@ python3 -B "$root/../../bin/tests/omniwm-agents.py"
 python3 -B "$root/../../bin/tests/crew-jump.py"
 # The island's own states (PLAN M3): the calendar grid. The machine's
 # priority, queue and return run in island-machine.cjs above, dictation's
-# routing in voxtype-osd.sh, and the states themselves, the Context lane and
+# routing in dictation-osd.sh, and the states themselves, the Context lane and
 # the notification timeouts in check.qml below.
 node "$root/tests/calendar.cjs"
 # The launcher restyle (PLAN M5): clipboard history keeps filling with the old

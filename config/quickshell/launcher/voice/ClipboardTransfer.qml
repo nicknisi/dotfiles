@@ -7,6 +7,8 @@ Item {
   id: root
   property var copyCommand: ["wl-copy"]
   property var pasteCommand: ["wtype", "-M", "shift", "-k", "Insert", "-m", "shift"]
+  property int pasteDelay: 100
+  property bool pasteAllowed: true
   property bool busy: false
   property bool pasteAfterCopy: false
   property string payload: ""
@@ -46,7 +48,14 @@ Item {
       else { root.busy = false; deadline.stop(); root.completed() }
     }
   }
-  Timer { id: delay; interval: 100; onTriggered: pasteProc.running = true }
+  Timer {
+    id: delay
+    interval: root.pasteDelay
+    onTriggered: {
+      if (!root.pasteAllowed) { root.fail("Text copied; focus changed, so paste was skipped"); return }
+      pasteProc.running = true
+    }
+  }
   Process {
     id: pasteProc
     command: root.pasteCommand

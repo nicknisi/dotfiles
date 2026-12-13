@@ -75,19 +75,20 @@ hl.bind("XF86AudioMicMute", cmd(
   .. "then brightnessctl -q -d platform::micmute set 1; "
   .. "else brightnessctl -q -d platform::micmute set 0; fi'"), locked)
 
--- Copilot key: hold to record. Press Space while held to keep recording until Copilot is pressed again.
+-- Copilot key: hold to dictate with Hex. Press Space while held to latch until the next press.
 local copilot_latched = false
 
 local function copilot_stop()
   copilot_latched = false
-  hl.dispatch(cmd("voxtype record stop"))
+  hl.dispatch(cmd("qs ipc call launcher dictationStop"))
   hl.dispatch(hl.dsp.submap("reset"))
 end
 
 local function copilot_start()
   copilot_latched = false
-  hl.dispatch(cmd("voxtype record start"))
-  hl.dispatch(hl.dsp.submap("voxtype_copilot"))
+  -- Toggle uses the shared session's state even if the UI finished a latched recording.
+  hl.dispatch(cmd("qs ipc call launcher dictationToggle"))
+  hl.dispatch(hl.dsp.submap("hex_copilot"))
 end
 
 local function copilot_latch()
@@ -95,28 +96,18 @@ local function copilot_latch()
   hl.dispatch(hl.dsp.submap("reset"))
 end
 
--- The island's dictation Stop button (Quickshell) stops through here, so a
--- latched session's latch resets with it and the next Copilot press starts
--- dictating instead of stopping a session that already ended:
---   hyprctl dispatch '(function() voxtype_copilot_stop() return hl.dsp.no_op() end)()'
-function voxtype_copilot_stop() copilot_stop() end
-
-hl.define_submap("voxtype_copilot", function()
+hl.define_submap("hex_copilot", function()
   hl.bind("SPACE", copilot_latch, { ignore_mods = true })
   hl.bind("ESCAPE", copilot_stop)
 end)
 
-hl.bind("SUPER + SHIFT + code:201", function()
-  if copilot_latched then copilot_stop() else copilot_start() end
-end)
+hl.bind("SUPER + SHIFT + code:201", copilot_start)
 hl.bind("code:201", function()
   if not copilot_latched then copilot_stop() end
 end, { ignore_mods = true, release = true, submap_universal = true })
 
 -- External keyboard: Right Control mirrors the Copilot key.
-hl.bind("Control_R", function()
-  if copilot_latched then copilot_stop() else copilot_start() end
-end)
+hl.bind("Control_R", copilot_start)
 hl.bind("Control_R", function()
   if not copilot_latched then copilot_stop() end
 end, { ignore_mods = true, release = true, submap_universal = true })

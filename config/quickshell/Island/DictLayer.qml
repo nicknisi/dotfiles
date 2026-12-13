@@ -2,7 +2,7 @@ import QtQuick
 import qs
 import qs.Kit
 
-// DictLayer.qml - dictation from the voxtype daemon, as the island itself
+// DictLayer.qml - dictation from the Hex session, as the island itself
 // (island-modes 9.3, main-tokens 2.5.8, Main board `dict`, 360 x 48).
 //
 //   ←16→ 🎤 ←12→ ▮▯▮▮▯▮… (20 bars) ←12→ Listening ←12→ 0:03 ←12→ (x) ←8→
@@ -12,14 +12,14 @@ import qs.Kit
 // 32 px `fillHigh` circle with an x ("Stop dictation").
 //
 // The bars follow the daemon's loudness (VoiceSession.history, the newest on
-// the right) when it has any, as VoxtypeOsd's wave does; until then, or
+// the right) when it has any, as DictationOsd's wave does; until then, or
 // without levels, they run the board's wave loop (scaleY 0.2 -> 1 -> 0.2 about
 // the centre, each bar on its own period and phase). While the daemon
 // finishes the transcript the wave lies flat and the label says "Finishing"
 // [GUESS: the board draws no transcribing phase].
 //
-// In island mode this replaces VoxtypeOsd's bottom popup (PLAN M3). Data comes
-// in as plain values; Stop asks the view, which runs `voxtype record stop`.
+// In island mode this replaces DictationOsd's bottom popup (PLAN M3). Data comes
+// in as plain values; Stop asks the shared VoiceSession to finish.
 Layer {
     id: dict
 

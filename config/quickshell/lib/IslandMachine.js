@@ -423,7 +423,7 @@ function notifIds(m) {
 
 // What the record should be given the conditions outside it, called after
 // every change: ctx = { dict, blocked }.
-//   dict     dictation is running (voxtype listening or transcribing). The
+//   dict     dictation is running (Hex listening or transcribing). The
 //            dict state shows while it holds and ranks first among the
 //            transients; when it ends, dict finishes.
 //   blocked  an old surface has the island's place: nothing opens by itself,

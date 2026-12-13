@@ -116,9 +116,9 @@ TestCase {
     }
     function voiceModel(detected, bindings) {
         var m = model()
-        m.voice = { detected: detected, version: "1.0.1", daemonState: "idle", bindings: bindings, bindingsPath: "~/.config/hypr/launcher-voice.lua",
+        m.voice = { detected: detected, version: "3.6.1", daemonState: "idle", bindings: bindings, bindingsPath: "~/.config/hypr/launcher-voice.lua",
                     schemas: [
-                        { key: "enabled", type: "boolean", label: "Voxtype voice command integration", "default": true, description: "Hold the palette hotkey to dictate" },
+                        { key: "enabled", type: "boolean", label: "Hex voice command integration", "default": true, description: "Hold the palette hotkey to dictate" },
                         { key: "secondTap", type: "enum", label: "Second tap of the hotkey", "default": "voice", options: ["voice", "close"] },
                         { key: "keys", type: "string", label: "Hotkeys to hold", "default": "SUPER + SPACE" }
                     ],
@@ -130,7 +130,7 @@ TestCase {
         var t = SettingsTree.build(voiceModel(true, "missing"))
         compare(titles(SettingsTree.rows(t.nodes, "settings", "")).slice(0, 3), ["Appearance", "Voice", "Open config file"])
         var screen = SettingsTree.rows(t.nodes, "settings/voice", "")
-        compare(titles(screen), ["Voxtype voice command integration", "Second tap of the hotkey", "Hotkeys to hold", "Hold-to-talk bindings", "Voxtype 1.0.1"])
+        compare(titles(screen), ["Hex voice command integration", "Second tap of the hotkey", "Hotkeys to hold", "Hold-to-talk bindings", "Hex 3.6.1"])
         compare(screen[0].accessory, "On")
         compare(screen[0].action.path, ["voice"])
         compare(screen[0].action.value, false)
@@ -143,8 +143,8 @@ TestCase {
         verify(t.screens["settings/voice/keys"] !== undefined)
         var rows = Match.rank(SettingsTree.rows(t.nodes, "settings", "voice"), null)
         compare(rows[0].title, "Voice")
-        rows = Match.rank(SettingsTree.rows(t.nodes, "settings", "voxtype"), null)
-        verify(["Voice", "Voxtype voice command integration"].indexOf(rows[0].title) >= 0, rows[0].title)
+        rows = Match.rank(SettingsTree.rows(t.nodes, "settings", "hex"), null)
+        verify(["Voice", "Hex voice command integration"].indexOf(rows[0].title) >= 0, rows[0].title)
         rows = Match.rank(SettingsTree.rows(t.nodes, "settings", "hold bind"), null)
         compare(rows[0].title, "Hold-to-talk bindings")
         compare(rows[0].subtitle, "Voice")
@@ -158,18 +158,18 @@ TestCase {
         compare(bindings.verb, "Update")
         verify(bindings.confirm.indexOf("Rewrite") === 0)
     }
-    function test_voice_screen_without_voxtype_offers_native_configuration() {
+    function test_voice_screen_without_hex_offers_native_configuration() {
         var t = SettingsTree.build(voiceModel(false, "missing"))
         var entry = SettingsTree.rows(t.nodes, "settings", "")[1]
         compare(entry.title, "Voice")
-        compare(entry.subtitle, "Voxtype is not installed")
+        compare(entry.subtitle, "Hex is not running")
         var screen = SettingsTree.rows(t.nodes, "settings/voice", "")
-        compare(titles(screen), ["Voxtype is not installed", "Open voice configuration"])
+        compare(titles(screen), ["Hex is not running", "Open voice configuration"])
         verify(screen[0].disabled)
-        compare(screen[1].action.type, "edit")
-        verify(screen[1].subtitle.indexOf("install voxtype separately") > 0)
+        compare(screen[1].action, { type: "exec", argv: ["hex"] })
+        verify(screen[1].subtitle.indexOf("local recording service") > 0)
         var custom = voiceModel(false, "missing")
-        custom.voice.configurationAction = { type: "exec", argv: ["xdg-open", "/home/x/.config/voxtype/config.toml"] }
+        custom.voice.configurationAction = { type: "exec", argv: ["hex", "window", "show"] }
         compare(SettingsTree.rows(SettingsTree.build(custom).nodes, "settings/voice", "")[1].action, custom.voice.configurationAction)
         compare(SettingsTree.rows(t.nodes, "settings", "hold bind").length, 0)
         compare(t.screens["settings/voice/keys"], undefined)

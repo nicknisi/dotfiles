@@ -242,7 +242,7 @@ run = """
 """
 
 # This mise build has no AUR package manager, so use the installed AUR helper
-# for Voxtype, the Yaru icon variants every theme pack names, and the Bibata
+# for Hex, the Yaru icon variants every theme pack names, and the Bibata
 # cursors bin/theme defaults to. Packaged user services only need enabling. Quickshell ships no
 # unit, so keep its generated .wants link outside the symlinked dotfiles tree.
 # On macOS LaunchAgents run bin/omniwm-monitors on every display
@@ -291,7 +291,7 @@ EOF
 
   if [ "$(uname)" = "Linux" ] && command -v pacman >/dev/null 2>&1; then
     aur_missing=""
-    for pkg in voxtype-bin yaru-icon-theme bibata-cursor-theme-bin; do
+    for pkg in hex-bin yaru-icon-theme bibata-cursor-theme-bin; do
       pacman -Q "$pkg" >/dev/null 2>&1 || aur_missing="$aur_missing $pkg"
     done
     if [ -n "$aur_missing" ]; then

@@ -184,7 +184,7 @@ ShellRoot {
     }
     // Dictation from the daemon (the Copilot key): this bottom popup in the
     // classic modes, the island's dict state in island mode.
-    VoxtypeOsd {
+    DictationOsd {
         voice: launcher.launcherHost.voice
         onVisibleChanged: if (visible) screen = launcher.targetScreen()
     }

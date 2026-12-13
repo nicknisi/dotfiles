@@ -451,7 +451,7 @@ hl.config({
 -- above ignore_alpha would blur (M10).
 hl.layer_rule({
   name = "shell-blur",
-  match = { namespace = "^(quickshell-capsule|quickshell-voxtype-osd)$" },
+  match = { namespace = "^(quickshell-capsule|quickshell-dictation-osd)$" },
   blur = true,
   blur_popups = true,
   ignore_alpha = 0.3,

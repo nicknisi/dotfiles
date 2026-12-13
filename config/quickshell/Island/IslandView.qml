@@ -41,8 +41,8 @@ import qs.Panels
 //     coming to it pauses it and leaving runs it on; the server expires it
 //     once no screen's island holds it, and a new island adopts what is
 //     still up); the OSD on
-//     every Interrupt message; dictation while the voxtype daemon listens or
-//     transcribes (VoxtypeOsd stays hidden in island mode); a mode flash when
+//     every Interrupt message; dictation while the Hex session listens or
+//     transcribes (DictationOsd stays hidden in island mode); a mode flash when
 //     keep awake or Do not disturb changes; the live segment on the rest
 //     pill (recording with its Stop, the mic, keep awake, DND) and the
 //     Context lane. Which of them has the island is lib/IslandMachine.js
@@ -815,15 +815,10 @@ Item {
         view.flashMode("awake", Caffeine.active, sub);
     }
 
-    // Dictation's Stop: through Hyprland (media-keys.lua's
-    // voxtype_copilot_stop), so a latched Copilot session's latch resets
-    // with it and the next Copilot press starts dictating (M3 review). When
-    // that config is not loaded, hyprctl answers something other than "ok"
-    // and the daemon's own stop runs. The sandbox and a fixture have no daemon.
-    readonly property string copilotStop: "(function() voxtype_copilot_stop() return hl.dsp.no_op() end)()"
+    // Both surfaces share the Hex session, so Stop finishes the recording they show.
     function stopDictation() {
         if (Fixture.data.dict || !view.voice || Fixture.sandbox) return;
-        Quickshell.execDetached(["sh", "-c", 'out=$(hyprctl dispatch "$1" 2>&1); [ "$out" = ok ] || exec "$2" record stop', "stop", view.copilotStop, view.voice.command || "voxtype"]);
+        view.voice.stop();
     }
     function stopRecording() {
         if (!Fixture.data.live && !Fixture.sandbox) Capture.stop();

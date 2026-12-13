@@ -1,12 +1,12 @@
-// Dictation.js - which surface shows the voxtype daemon's dictation (PLAN M3).
+// Dictation.js - which surface shows the Hex session's dictation (PLAN M3).
 //
-// One rule for both: VoxtypeOsd.qml (the bottom popup, classic bar modes) and
+// One rule for both: DictationOsd.qml (the bottom popup, classic bar modes) and
 // the island's dict state (island mode). A session the launcher owns has its
-// own UI (voice.active), and a --no-osd recording asks for none
-// (voice.osdSuppressed); otherwise the daemon recording or streaming is
+// own UI (voice.active), and desktop recordings alone get a separate surface
+// (voice.osdSuppressed); otherwise a recording is
 // "listening" and transcribing is "transcribing".
 //
-// No .pragma library: tests/voxtype-osd.qml and node can load it alike.
+// No .pragma library: tests/dictation-osd.qml and node can load it alike.
 
 // "" (nothing to show), "listening" or "transcribing".
 function phase(voice) {

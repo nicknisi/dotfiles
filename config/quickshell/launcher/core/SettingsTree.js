@@ -49,7 +49,7 @@ function schemaNodes(nodes, screens, path, schemas, values, scope, parentParts, 
   }
 }
 
-// The Voice screen (settings/voice): the voxtype integration. Its rows are
+// The Voice screen (settings/voice): the hex integration. Its rows are
 // searchable like any setting; the Hyprland bindings row carries a
 // confirmation because it edits the user's launcher-voice.lua.
 // voice: { schemas, values, detected, version, daemonState,
@@ -65,18 +65,18 @@ function voiceNodes(nodes, screens, rootParts, voice) {
   var parts = rootParts.concat(["Voice"])
   var scope = "settings/voice"
   var values = voice.values || {}
-  var engine = "Voxtype "
+  var engine = "Hex "
   var on = !!(voice.detected && values.enabled)
   nodes.push(node("settings", parts, { id: "voice", icon: "󰍬", section: "Keystroke", order: 1, lift: 1,
-    subtitle: voice.detected ? (on ? "On" : "Off") + " · " + engine + (voice.version || "") + " · " + daemonLabel(voice) : "Voxtype is not installed",
-    keywords: "voxtype dictation speech microphone", description: "voice dictation voxtype speech microphone hold to talk transcribe",
+    subtitle: voice.detected ? (on ? "On" : "Off") + " · " + engine + (voice.version || "") + " · " + daemonLabel(voice) : "Hex is not running",
+    keywords: "hex dictation speech microphone", description: "voice dictation hex speech microphone hold to talk transcribe",
     action: navigate(scope, "Voice") }))
   if (!voice.detected) {
-    nodes.push(node(scope, parts.concat(["Voxtype is not installed"]), { id: "voice/missing", subtitle: "Voice is optional; Keystroke never installs it in the background",
+    nodes.push(node(scope, parts.concat(["Hex is not running"]), { id: "voice/missing", subtitle: "Voice is optional; Keystroke never installs it in the background",
       icon: "󰀦", verb: "", order: 0, disabled: true, listOnly: true, action: { type: "noop" } }))
-    nodes.push(node(scope, parts.concat(["Open voice configuration"]), { id: "voice/configure", subtitle: "Configure the existing voice integration; install voxtype separately if needed",
-      icon: "", verb: "Configure", order: 1, keywords: "voxtype configure", description: "configure voxtype dictation",
-      action: voice.configurationAction || { type: "edit" } }))
+    nodes.push(node(scope, parts.concat(["Open voice configuration"]), { id: "voice/configure", subtitle: "Open Hex to start its local recording service",
+      icon: "", verb: "Configure", order: 1, keywords: "hex configure", description: "configure hex dictation",
+      action: voice.configurationAction || { type: "exec", argv: ["hex"] } }))
     return
   }
   schemaNodes(nodes, screens, ["voice"], voice.schemas || [], values, scope, parts, "voice")
