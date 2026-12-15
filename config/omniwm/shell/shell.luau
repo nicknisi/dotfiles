@@ -131,7 +131,6 @@ return {
                 solidBlackBackground = false,
                 systemStatsButton = false,
                 transparentBackground = false,
-                windowLevel = "normal",
             },
         },
         phosphor = {

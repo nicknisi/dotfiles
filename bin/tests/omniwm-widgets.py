@@ -110,6 +110,16 @@ local function require(path)
     return cache[name]
 end
 """]
+        parts.append(f"""
+local bar = (function()
+{(shell / look / 'shell.luau').read_text()}
+end)().workspaceBar
+local overrides = (function()
+{(shell / 'shell.luau').read_text()}
+end)().profiles["{look}"] or {{}}
+local level = (overrides.workspaceBar or {{}}).windowLevel or bar.windowLevel
+assert(bar.windowLevel == "status" and level == "status", "{look}: bar can fall behind the native menu")
+""")
         for name, file in modules.items():
             parts.append(f'loaders["{name}"] = function()\n{file.read_text()}\nend')
         for name in widgets:

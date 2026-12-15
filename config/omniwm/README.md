@@ -21,6 +21,11 @@ personal overrides to `shell/shell.luau`. Look-specific code lives in
 or its declarations. `bin/theme` renders the current pack into the ignored
 `shell/themes/dotfiles.luau`; `wallpaper` is built into OmniWM.
 
+Keep `windowLevel = "status"` on the eight full-width overlapping bars.
+At `normal`, a revealed macOS menu bar can cover the widgets even with
+menu auto-hide enabled. Check `shell/shell.luau` for personal overrides
+if this returns. Use the Apple and App Menu widgets to reach native menus.
+
 `omniwm-agents` and `omniwm-calendar` push JSON into in-memory shell vars.
 A missing or invalid feed, or no update for 120s (agents) or 300s (meetings),
 shows an unknown crew count or falls back to the native calendar. The next

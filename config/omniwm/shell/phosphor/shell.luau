@@ -7,7 +7,7 @@ return {
     trailing = { "prairie", "agents", "status", "notifications", "fantastical", "control-center" },
     workspaceBar = {
         autoHide = false,
-        windowLevel = "normal",
+        windowLevel = "status",
         position = "overlappingMenuBar",
         height = 40,
         fullWidth = true,
