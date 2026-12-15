@@ -105,10 +105,10 @@ function audio.level(ctx, width: number?, m)
     local inner = width - 24
     if not m.volume then
         return look.group{ w = width,
-            look.text{ text = omniwm.l10n("Unavailable"), size = 13, color = "secondaryForeground" } }
+            look.text{ text = "Unavailable", size = 13, color = "secondaryForeground" } }
     end
     return look.group{ w = width,
-        look.heading(omniwm.l10n("Sound")),
+        look.heading("Sound"),
         ui.row{ w = inner, gap = 8,
             look.glyph{ name = m.symbol, w = 18, h = 18 },
             ui.slider{ value = m.level, w = inner - 112, h = 16, color = if m.muted then "mutedForeground" else "accent",
@@ -122,7 +122,7 @@ function audio.content(ctx, width: number?, m)
     m = m or audio.model(ctx)
     local inner = width - 24
     local rows = { w = width, gap = 12, center = false, audio.level(ctx, width, m) }
-    local outputs = { w = width, gap = 4, look.heading(omniwm.l10n("Output")) }
+    local outputs = { w = width, gap = 4, look.heading("Output") }
     for _, output in m.outputs do
         outputs[#outputs + 1] = ui.row{ w = inner, gap = 8, pad = 6, radius = look.radius(7), hover = look.hover,
             onClick = output.select,
@@ -138,10 +138,10 @@ function audio.content(ctx, width: number?, m)
         rows[#rows + 1] = look.group{ w = width, hover = look.hover, onClick = m.permission,
             ui.row{ w = inner, gap = 8,
                 look.glyph{ name = "lock.fill", w = 16, h = 16, color = "secondaryForeground" },
-                look.text{ text = omniwm.l10n("Allow System Audio Recording to set app volumes"), size = 13,
+                look.text{ text = "Allow System Audio Recording to set app volumes", size = 13,
                     maxWidth = inner - 24, lines = 2 } } }
     end
-    local mixer = { w = width, look.heading(omniwm.l10n("Applications")) }
+    local mixer = { w = width, look.heading("Applications") }
     for _, app in m.apps do
         mixer[#mixer + 1] = ui.row{ w = inner, gap = 8,
             ui.icon{ app = app.id, w = 18, h = 18, opacity = if app.playing then 1 else 0.6 },

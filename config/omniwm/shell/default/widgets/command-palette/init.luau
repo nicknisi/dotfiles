@@ -103,12 +103,12 @@ local function field(ctx, m, width)
     row[#row + 1] = ui.input(input)
     if m.browseModes then
         row[#row + 1] = ui.stack{ w = CONTROL, h = CONTROL, radius = look.radius(8), hover = look.hover,
-            onClick = "palette menu modes", help = omniwm.l10n("Browse modes"),
+            onClick = "palette menu modes", help = "Browse modes",
             look.glyph{ name = "ellipsis.circle", size = 17, color = "secondaryForeground" } }
     end
     if m.query ~= "" then
         row[#row + 1] = ui.stack{ w = 20, h = 20, radius = look.radius(10), hover = look.hover,
-            onClick = "palette clear", help = omniwm.l10n("Clear"),
+            onClick = "palette clear", help = "Clear",
             look.glyph{ name = "xmark.circle.fill", size = 14, color = "secondaryForeground" } }
     end
     return ui.row(row)
@@ -405,8 +405,8 @@ local function preview(ctx, m, width, height)
             children[#children + 1] = look.glyph{ name = "arrow.triangle.2.circlepath", size = 18,
                 color = "secondaryForeground", loop = { rotate = { 0, 360, SPIN_SECONDS } } }
         end
-        children[#children + 1] = look.text{ text = if item.state == "loading" then omniwm.l10n("Loading preview…")
-            else omniwm.l10n("Preview unavailable"), size = 12, color = "secondaryForeground",
+        children[#children + 1] = look.text{ text = if item.state == "loading" then "Loading preview…"
+            else "Preview unavailable", size = 12, color = "secondaryForeground",
             maxWidth = insideWidth, lines = 2 }
         body = ui.column(children)
     end

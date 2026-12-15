@@ -15,7 +15,7 @@ end
 -- Time left on a timed run ("1h 05m", "12m"); nil when off or indefinite.
 function awake.remaining(ctx): string?
     local ends = ctx.data.awake and ctx.data.awake["until"]
-    if not ends then return nil end
+    if not awake.on(ctx) or type(ends) ~= "number" or ends <= ctx.data.seconds then return nil end
     local mins = math.max(1, math.floor((ends - ctx.data.seconds) / 60))
     return if mins >= 60 then string.format("%dh %02dm", mins // 60, mins % 60) else mins .. "m"
 end

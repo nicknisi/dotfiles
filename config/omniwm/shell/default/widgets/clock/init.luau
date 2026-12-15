@@ -23,7 +23,7 @@ function render(ctx)
     if not button then
         local scale = look.scale(ctx)
         local props = table.clone(behaviour)
-        if ctx.data.bar.style.vertical then
+        if ctx.select("bar", "style", "vertical") then
             props.gap = 0
             props.pad = 2 * scale
             if m.showIcon then

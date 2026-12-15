@@ -153,7 +153,7 @@ local function ribbon(ctx, navigation, selected, index: number, width: number, h
     local caption = selected and selected.title
     if not caption or caption == "" then
         caption = if selected then selected.name
-            elseif count == 0 then omniwm.l10n("No windows") else navigation.name
+            elseif count == 0 then "No windows" else navigation.name
     end
     return ui.column{ key = "ribbon", w = viewportWidth, gap = 7, align = "top", dy = top + 6,
         appear = { opacity = 0, dy = -8, animate = CONTENT_MOTION },

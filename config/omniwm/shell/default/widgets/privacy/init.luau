@@ -4,8 +4,8 @@
 local look = require("../lib/look")
 
 local INDICATORS = {
-    { key = "microphone", symbol = "mic.fill", color = "orange", help = omniwm.l10n("Microphone in use") },
-    { key = "camera", symbol = "video.fill", color = "green", help = omniwm.l10n("Camera in use") },
+    { key = "microphone", symbol = "mic.fill", color = "orange", help = "Microphone in use" },
+    { key = "camera", symbol = "video.fill", color = "green", help = "Camera in use" },
 }
 
 local function model(ctx)

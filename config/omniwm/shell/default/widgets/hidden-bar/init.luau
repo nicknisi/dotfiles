@@ -40,7 +40,7 @@ function popout(ctx: Context)
     local cell = hidden and hidden.cell or 20
     if not hidden or #hidden.items == 0 then
         return ui.stack{ w = 140, h = cell + 4,
-            look.text{ text = omniwm.l10n("No hidden items"), style = "small", color = "secondaryForeground" } }
+            look.text{ text = "No hidden items", style = "small", color = "secondaryForeground" } }
     end
     local vertical = hidden.vertical
     local widths = {}
@@ -59,6 +59,7 @@ function popout(ctx: Context)
             local width = vertical and column or widths[index]
             line[#line + 1] = ui.stack{ key = item.id, w = width, h = cell, help = item.name,
                 onClick = "hidden-bar activate " .. item.id,
+                onRightClick = "hidden-bar activate " .. item.id,
                 ui.box{ w = width - 4, h = cell - 4, radius = look.radius(6),
                     hover = look.hiddenBarHover or look.hover },
                 glyph(item) }

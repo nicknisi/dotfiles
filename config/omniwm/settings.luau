@@ -1535,6 +1535,18 @@ local settings: OmniWMSettings = {
             monitorName = "LG TV",
             singleWindowFit = "1600x860",
         },
+        {
+            id = "9A87A45D-24BC-4521-9197-CF351FD182B1",
+            monitorDisplayUUID = "57BEF4BF-36AD-4853-A8A9-BE26D3B504B8",
+            monitorName = "Yealink MS",
+            singleWindowFit = "1600x860",
+        },
+        {
+            id = "2356D230-2422-4FE6-B452-091A97FC825A",
+            monitorDisplayUUID = "21703C09-AC69-4DBE-A6F7-CFCB8E8A987B",
+            monitorName = "Studio Display XDR",
+            singleWindowFit = "2130x1150",
+        },
     },
     monitorGapOverrides = {
         {
@@ -1620,6 +1632,12 @@ local settings: OmniWMSettings = {
             monitorDisplayUUID = "886DE5B7-5CD6-41BC-80CF-5BAA92BA0E0F",
             monitorName = "Studio Display",
             outerGapTop = 12,
+        },
+        {
+            id = "47A2A328-6BD7-4DC7-A696-546FCA2C67FB",
+            monitorDisplayUUID = "57BEF4BF-36AD-4853-A8A9-BE26D3B504B8",
+            monitorName = "Yealink MS",
+            outerGapTop = 80,
         },
     },
     monitorNiriOverrides = {},

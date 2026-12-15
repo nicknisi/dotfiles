@@ -29,5 +29,5 @@ end
 function popout(ctx)
     local m = media.model(ctx)
     return look.mediaPanel and look.mediaPanel(ctx, m)
-        or look.panel(ctx, { w = look.width + 28, look.heading(omniwm.l10n("Media")), media.content(ctx, false, nil, m) })
+        or look.panel(ctx, { w = look.width + 28, look.heading("Media"), media.content(ctx, false, nil, m) })
 end

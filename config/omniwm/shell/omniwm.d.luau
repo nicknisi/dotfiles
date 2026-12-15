@@ -170,6 +170,24 @@ export type HiddenBar = {
     menu: HiddenBarMenu?,
 }
 
+export type StatusItem = {
+    id: string,
+    bundle: string,
+    ordinal: number,
+    name: string,
+    identifier: string,
+    title: string,
+    detail: string,
+    image: string?,
+    w: number,
+    h: number,
+    running: boolean,
+}
+
+export type StatusItems = {
+    items: { StatusItem },
+}
+
 export type CommandPaletteBadge = {
     text: string,
     tone: "neutral" | "accent" | "danger" | "warning" | "shortcut" | "shortcutMuted",
@@ -554,6 +572,57 @@ export type Power = {
     adapter: number?,
 }
 
+export type CPUDetail = {
+    cores: { number },
+    user: number,
+    system: number,
+    idle: number,
+    load: { number },
+}
+
+export type MemoryDetail = {
+    total: number,
+    usedPercent: number,
+    free: number,
+    active: number,
+    inactive: number,
+    wired: number,
+    compressed: number,
+    app: number,
+    cache: number,
+    pageIns: number,
+    pageOuts: number,
+    swap: { used: number, total: number }?,
+    pressure: number?,
+}
+
+export type DiskDevice = {
+    name: string,
+    internal: boolean,
+    read: number,
+    write: number,
+    readTotal: number,
+    writeTotal: number,
+}
+
+export type DiskActivity = {
+    read: number,
+    write: number,
+    devices: { DiskDevice },
+}
+
+export type Fan = {
+    rpm: number?,
+    min: number?,
+    max: number?,
+}
+
+export type Sensors = {
+    fans: { Fan },
+    system: number?,
+    adapter: number?,
+}
+
 export type InputSourceEntry = { id: string, name: string, short: string }
 
 export type InputSource = {
@@ -706,6 +775,11 @@ export type Data = {
     wifiNetworks: WiFiNetworks?,
     barWindowLayout: boolean?,
     visibleContainers: number?,
+    cpuDetail: CPUDetail?,
+    memoryDetail: MemoryDetail?,
+    diskActivity: DiskActivity?,
+    sensors: Sensors?,
+    statusItems: StatusItems,
 }
 
 export type Format = {
@@ -881,168 +955,168 @@ export type Gesture = {
 }
 
 export type Props = {
-    cursor: ("grab" | "pointer")?,
-    decorative: boolean?,
-    manipulationCommit: string?,
-    manipulationFollow: { response: number, bounce: number? }?,
-    effect: { source: string, values: { number }?, fps: number?, bleed: number? }?,
-    accepts: { ResourceKind }?,
-    onDrop: ((ctx: Context, event: DropEvent) -> ())?,
-    onDropHover: ((ctx: Context, event: DropHoverEvent) -> ())?,
-    dragItems: { Resource }?,
-    onDragOut: ((ctx: Context, event: DragOutEvent) -> ())?,
-    appear: Presence?,
-    exit: Presence?,
-    reveal: Reveal?,
-    morph: Morph?,
-    key: string?,
-    rotate: number?,
-    loop: { dx: { number }?, dy: { number }?, rotate: { number }?, paused: boolean? }?,
-    trail: boolean?,
-    w: number?,
-    h: number?,
-    grow: number?,
-    gap: number?,
-    pad: number?,
-    center: boolean?,
-    fill: Color?,
-    material: Material?,
-    blurRadius: number?,
-    saturation: number?,
-    bridge: boolean?,
-    attach: boolean?,
-    open: number?,
-    close: number?,
-    enter: Enter?,
-    mask: boolean?,
-    border: Color?,
-    borderWidth: number?,
-    radius: number?,
-    opacity: number?,
-    hover: Color?,
-    hoverScale: number?,
-    hoverOpacity: number?,
-    help: string?,
-    animate: Animate?,
-    hoverAnimate: (Motion | number)?,
-    hoverMaterial: Material?,
-    onClick: Click?,
-    onRightClick: Click?,
-    onScroll: Click?,
-    onPress: InputHandler?,
-    pressScale: number?,
-    pressOpacity: number?,
-    pressFill: Color?,
-    pressAnimate: Animate?,
-    onHover: (InputHandler | string)?,
-    hoverDelay: number?,
-    hoverGrace: number?,
-    gesture: Gesture?,
-    onGesture: InputHandler?,
-    gestureEvents: ("boundary" | "all")?,
-    scrollMomentum: ("consume" | "deliver")?,
-    focusable: boolean?,
-    focusRing: boolean?,
-    keys: { string }?,
-    onKey: InputHandler?,
-    onOutsidePress: InputHandler?,
-    popout: boolean?,
-    align: Align?,
-    dx: number?,
-    dy: number?,
-    scale: number?,
-    shadow: Color?,
-    shadowRadius: number?,
-    shadowOffset: { x: number, y: number }?,
-    pulse: Pulse?,
-    target: string?,
-    menu: boolean?,
-    preview: boolean?,
-    drag: boolean?,
-    drop: boolean?,
-    scroll: boolean?,
-    marquee: boolean?,
-    maxWidth: number?,
+    read cursor: ("grab" | "pointer")?,
+    read decorative: boolean?,
+    read manipulationCommit: string?,
+    read manipulationFollow: { response: number, bounce: number? }?,
+    read effect: { source: string, values: { number }?, fps: number?, bleed: number? }?,
+    read accepts: { ResourceKind }?,
+    read onDrop: ((ctx: Context, event: DropEvent) -> ())?,
+    read onDropHover: ((ctx: Context, event: DropHoverEvent) -> ())?,
+    read dragItems: { Resource }?,
+    read onDragOut: ((ctx: Context, event: DragOutEvent) -> ())?,
+    read appear: Presence?,
+    read exit: Presence?,
+    read reveal: Reveal?,
+    read morph: Morph?,
+    read key: string?,
+    read rotate: number?,
+    read loop: { dx: { number }?, dy: { number }?, rotate: { number }?, paused: boolean? }?,
+    read trail: boolean?,
+    read w: number?,
+    read h: number?,
+    read grow: number?,
+    read gap: number?,
+    read pad: number?,
+    read center: boolean?,
+    read fill: Color?,
+    read material: Material?,
+    read blurRadius: number?,
+    read saturation: number?,
+    read bridge: boolean?,
+    read attach: boolean?,
+    read open: number?,
+    read close: number?,
+    read enter: Enter?,
+    read mask: boolean?,
+    read border: Color?,
+    read borderWidth: number?,
+    read radius: number?,
+    read opacity: number?,
+    read hover: Color?,
+    read hoverScale: number?,
+    read hoverOpacity: number?,
+    read help: string?,
+    read animate: Animate?,
+    read hoverAnimate: (Motion | number)?,
+    read hoverMaterial: Material?,
+    read onClick: Click?,
+    read onRightClick: Click?,
+    read onScroll: Click?,
+    read onPress: InputHandler?,
+    read pressScale: number?,
+    read pressOpacity: number?,
+    read pressFill: Color?,
+    read pressAnimate: Animate?,
+    read onHover: (InputHandler | string)?,
+    read hoverDelay: number?,
+    read hoverGrace: number?,
+    read gesture: Gesture?,
+    read onGesture: InputHandler?,
+    read gestureEvents: ("boundary" | "all")?,
+    read scrollMomentum: ("consume" | "deliver")?,
+    read focusable: boolean?,
+    read focusRing: boolean?,
+    read keys: { string }?,
+    read onKey: InputHandler?,
+    read onOutsidePress: InputHandler?,
+    read popout: boolean?,
+    read align: Align?,
+    read dx: number?,
+    read dy: number?,
+    read scale: number?,
+    read shadow: Color?,
+    read shadowRadius: number?,
+    read shadowOffset: { x: number, y: number }?,
+    read pulse: Pulse?,
+    read target: string?,
+    read menu: boolean?,
+    read preview: boolean?,
+    read drag: boolean?,
+    read drop: boolean?,
+    read scroll: boolean?,
+    read marquee: boolean?,
+    read maxWidth: number?,
     [number]: Element,
 }
 
 export type TextProps = Props & {
-    text: string,
-    style: TextStyle?,
-    font: Font?,
-    filled: boolean?,
-    size: number?,
-    weight: Weight?,
-    lines: number?,
-    color: Color?,
-    reserve: string?,
+    read text: string,
+    read style: TextStyle?,
+    read font: Font?,
+    read filled: boolean?,
+    read size: number?,
+    read weight: Weight?,
+    read lines: number?,
+    read color: Color?,
+    read reserve: string?,
 }
 
 export type TextInputProps = Props & {
-    key: string,
-    text: string?,
-    placeholder: string?,
-    multiline: boolean?,
-    editable: boolean?,
-    wrap: boolean?,
-    maxLength: number?,
-    focus: boolean?,
-    style: TextStyle?,
-    font: Font?,
-    size: number?,
-    weight: Weight?,
-    color: Color?,
-    onChange: InputHandler?,
-    onCommit: InputHandler?,
-    onCancel: InputHandler?,
-    onFocus: InputHandler?,
+    read key: string,
+    read text: string?,
+    read placeholder: string?,
+    read multiline: boolean?,
+    read editable: boolean?,
+    read wrap: boolean?,
+    read maxLength: number?,
+    read focus: boolean?,
+    read style: TextStyle?,
+    read font: Font?,
+    read size: number?,
+    read weight: Weight?,
+    read color: Color?,
+    read onChange: InputHandler?,
+    read onCommit: InputHandler?,
+    read onCancel: InputHandler?,
+    read onFocus: InputHandler?,
 }
 
 export type SymbolProps = Props & {
-    name: string,
-    size: number?,
-    weight: Weight?,
-    color: Color?,
+    read name: string,
+    read size: number?,
+    read weight: Weight?,
+    read color: Color?,
 }
 
 export type IconProps = Props & {
-    app: string?,
-    window: string?,
-    pid: number?,
-    placeholder: string?,
-    color: Color?,
+    read app: string?,
+    read window: string?,
+    read pid: number?,
+    read placeholder: string?,
+    read color: Color?,
 }
 
 export type ImageProps = Props & {
-    image: string | Resource,
-    thumbnail: number?,
-    playing: boolean?,
-    speed: number?,
+    read image: string | Resource,
+    read thumbnail: number?,
+    read playing: boolean?,
+    read speed: number?,
 }
 
 export type ProgressProps = Props & {
-    value: number,
-    color: Color?,
+    read value: number,
+    read color: Color?,
 }
 
 export type SliderProps = Props & {
-    value: number,
-    color: Color?,
-    onChange: Click?,
+    read value: number,
+    read color: Color?,
+    read onChange: Click?,
 }
 
 export type PathProps = Props & {
-    d: string,
-    viewBox: { number }?,
-    evenOdd: boolean?,
+    read d: string,
+    read viewBox: { number }?,
+    read evenOdd: boolean?,
 }
 
 export type ShaderProps = Props & {
-    source: string,
-    texture: string?,
-    values: { number }?,
-    fps: number?,
-    audio: boolean?,
+    read source: string,
+    read texture: string?,
+    read values: { number }?,
+    read fps: number?,
+    read audio: boolean?,
 }
 
 export type GlassProps = {
@@ -1105,9 +1179,9 @@ export type ShapeProps = {
 }
 
 export type ComponentProps = Props & {
-    id: string,
-    view: string,
-    props: any?,
+    read id: string,
+    read view: string,
+    read props: any?,
 }
 
 export type ImageConversionUpdate = {
@@ -1152,6 +1226,9 @@ export type StoreStatus = {
     committedRevision: number,
     error: string?,
 }
+
+declare interval: number
+declare spanIslands: boolean
 
 declare json: {
     null: any,
@@ -1205,7 +1282,6 @@ declare omniwm: {
     invokeFlexCommand: (name: string) -> (),
     run: (command: string) -> (),
     log: (...any) -> (),
-    l10n: (key: string, ...any) -> string,
 }
 
 declare ui: {
@@ -1225,5 +1301,5 @@ declare ui: {
     shape: (props: ShapeProps) -> Element,
     path: (props: PathProps) -> Element,
     slider: (props: SliderProps) -> Element,
-    popout: (ctx: Context) -> (),
+    popout: InputHandler,
 }

@@ -40,9 +40,9 @@ end
 local function sourceStatus(value)
     if not allSourcesSupported(value) then
         if not value.metadataComplete then
-            return omniwm.l10n("Some notification details could not be read. Some sources cannot be cleared. Clear supported notifications individually.")
+            return "Some notification details could not be read. Some sources cannot be cleared. Clear supported notifications individually."
         end
-        return omniwm.l10n("Some notification sources cannot be cleared. Clear supported notifications individually.")
+        return "Some notification sources cannot be cleared. Clear supported notifications individually."
     end
     return nil
 end
@@ -69,31 +69,31 @@ end
 local function actionMessage(action)
     if not action then return nil end
     if action.state == "pending" then
-        return if action.kind == "reply" then omniwm.l10n("Submitting reply…") else omniwm.l10n("Dismissing notification…")
+        return if action.kind == "reply" then "Submitting reply…" else "Dismissing notification…"
     elseif action.state == "dispatched" then
-        return if action.kind == "reply" then omniwm.l10n("Reply submitted to Notification Center.") else omniwm.l10n("Dismiss requested in Notification Center.")
+        return if action.kind == "reply" then "Reply submitted to Notification Center." else "Dismiss requested in Notification Center."
     elseif action.state == "dispatchedPanelOpen" then
-        return omniwm.l10n("Action submitted. Close Notification Center to continue.")
+        return "Action submitted. Close Notification Center to continue."
     elseif action.state == "failedPanelOpen" then
-        return omniwm.l10n("The action failed. Close Notification Center and try again.")
+        return "The action failed. Close Notification Center and try again."
     elseif action.state == "notFound" then
-        return omniwm.l10n("This notification is no longer available in Notification Center.")
+        return "This notification is no longer available in Notification Center."
     elseif action.state == "historyClosed" then
-        return omniwm.l10n("Notification Center closed.")
+        return "Notification Center closed."
     elseif action.state == "denied" then
-        return omniwm.l10n("Accessibility access is required for notification actions.")
+        return "Accessibility access is required for notification actions."
     elseif action.state == "unavailable" then
-        return omniwm.l10n("Notification Center is unavailable.")
+        return "Notification Center is unavailable."
     elseif action.state == "ambiguous" then
-        return omniwm.l10n("The native notification action could not be matched uniquely.")
+        return "The native notification action could not be matched uniquely."
     elseif action.state == "unsupported" then
-        return omniwm.l10n("This native notification action is unavailable.")
+        return "This native notification action is unavailable."
     elseif action.state == "failed" then
-        return omniwm.l10n("The native notification action failed.")
+        return "The native notification action failed."
     elseif action.state == "cancelled" then
-        return omniwm.l10n("Notification action cancelled.")
+        return "Notification action cancelled."
     elseif action.state == "timeout" then
-        return omniwm.l10n("Notification Center did not complete the action.")
+        return "Notification Center did not complete the action."
     end
     return nil
 end
@@ -151,15 +151,15 @@ local function composer(ctx, item, action, width, busy)
         local value = if event and event.text then event.text else next.state.drafts[id] or ""
         next.state.drafts[id] = value
         if string.find(value, "\0", 1, true) then
-            next.state.replyError = omniwm.l10n("Reply contains unsupported characters.")
+            next.state.replyError = "Reply contains unsupported characters."
             return
         end
         if emptyReply(value) then
-            next.state.replyError = omniwm.l10n("Reply cannot be empty.")
+            next.state.replyError = "Reply cannot be empty."
             return
         end
         if #value > 4096 then
-            next.state.replyError = omniwm.l10n("Reply exceeds the 4096-byte limit.")
+            next.state.replyError = "Reply exceeds the 4096-byte limit."
             return
         end
         local encoded = table.create(#value)
@@ -182,8 +182,8 @@ local function composer(ctx, item, action, width, busy)
             end,
             onCommit = send, onCancel = cancel },
         ui.row{ gap = 6,
-            button(omniwm.l10n("Send"), if busy or draft == "" then nil else send),
-            button(omniwm.l10n("Cancel"), cancel) } }
+            button("Send", if busy or draft == "" then nil else send),
+            button("Cancel", cancel) } }
     if ctx.state.replyError then
         rows[#rows + 1] = presentation.text{ text = ctx.state.replyError, style = "small", color = "secondaryForeground",
             maxWidth = width - 12, lines = 4 }
@@ -196,7 +196,7 @@ local function text(rows, value, width, style, color, ctx, key)
         return
     end
     if not utf8.len(value) then
-        rows[#rows + 1] = presentation.text{ text = omniwm.l10n("Data (%lld bytes)", #value), style = "small", color = "secondaryForeground" }
+        rows[#rows + 1] = presentation.text{ text = string.format("Data (%d bytes)", #value), style = "small", color = "secondaryForeground" }
         return
     end
     local starts = { 1 }
@@ -229,9 +229,9 @@ local function text(rows, value, width, style, color, ctx, key)
             state.state.textPages[key] = selected
         end
         rows[#rows + 1] = ui.row{ gap = 5,
-            button(omniwm.l10n("Previous Text"), function(state) select(state, math.max(1, page - 1)) end),
+            button("Previous Text", function(state) select(state, math.max(1, page - 1)) end),
             presentation.text{ text = tostring(page) .. " / " .. tostring(pages), style = "small", color = "secondaryForeground" },
-            button(omniwm.l10n("Next Text"), function(state) select(state, math.min(pages, page + 1)) end) }
+            button("Next Text", function(state) select(state, math.min(pages, page + 1)) end) }
     end
 end
 
@@ -298,7 +298,7 @@ local function notification(ctx, item)
             text(rows, body, content, "body", nil)
         end
         if collapsible then
-            rows[#rows + 1] = button(if expanded then omniwm.l10n("Show Less") else omniwm.l10n("Show More"), function(next)
+            rows[#rows + 1] = button(if expanded then "Show Less" else "Show More", function(next)
                 next.state.expanded = next.state.expanded or {}
                 next.state.expanded[id] = not expanded
             end)
@@ -314,11 +314,11 @@ local function notification(ctx, item)
         end
     end
     if attachmentIndicator then
-        text(rows, omniwm.l10n("Attachment"), content, "small", "secondaryForeground")
+        text(rows, "Attachment", content, "small", "secondaryForeground")
     end
     local reply = if value.complete == true and item.actionsSupported then replyAction(item) else nil
     if reply then
-        rows[#rows + 1] = button(omniwm.l10n("Reply"), if busy then nil else function(next)
+        rows[#rows + 1] = button("Reply", if busy then nil else function(next)
             next.state.reply = if next.state.reply == id then nil else id
             next.state.replyError = nil
         end)
@@ -335,40 +335,40 @@ end
 local function batchMessage(batch)
     if not batch then return nil end
     if batch.state == "pending" then
-        return omniwm.l10n("Clearing notifications: %lld of %lld", batch.completed, batch.total)
+        return string.format("Clearing notifications: %d of %d", batch.completed, batch.total)
     elseif batch.state == "cancelling" then
-        return omniwm.l10n("Stopping after the current notification…")
+        return "Stopping after the current notification…"
     elseif batch.state == "cancelled" then
-        return omniwm.l10n("Clear All cancelled. Processed %lld of %lld; %lld failed.", batch.completed, batch.total, batch.failed)
+        return string.format("Clear All cancelled. Processed %d of %d; %d failed.", batch.completed, batch.total, batch.failed)
     elseif batch.state == "partial" then
-        return omniwm.l10n("Clear All finished. Failed: %lld", batch.failed)
+        return string.format("Clear All finished. Failed: %d", batch.failed)
     elseif batch.state == "completed" then
-        return omniwm.l10n("Dismissal requested: %lld", batch.completed)
+        return string.format("Dismissal requested: %d", batch.completed)
     elseif batch.state == "failed" then
-        return omniwm.l10n("Clear All could not finish.")
+        return "Clear All could not finish."
     end
     return nil
 end
 
 local function status(value)
     if not value then
-        return omniwm.l10n("Loading notifications…")
+        return "Loading notifications…"
     end
     if value.state == "accessDenied" then
-        return omniwm.l10n("Notification database access is denied. Check Full Disk Access in System Settings.")
+        return "Notification database access is denied. Check Full Disk Access in System Settings."
     elseif value.state == "unavailable" then
-        return omniwm.l10n("The notification database is unavailable.")
+        return "The notification database is unavailable."
     elseif value.state == "queryError" then
-        return omniwm.l10n("The notification database could not be read.")
+        return "The notification database could not be read."
     elseif value.state == "malformed" then
-        return omniwm.l10n("The notification database contains unsupported or malformed data.")
+        return "The notification database contains unsupported or malformed data."
     elseif value.state == "incomplete" or value.complete == false or not value.membershipComplete then
         if value.membershipComplete then
-            return sourceStatus(value) or omniwm.l10n("Some notification details could not be read. Notifications can still be cleared.")
+            return sourceStatus(value) or "Some notification details could not be read. Notifications can still be cleared."
         end
-        return omniwm.l10n("Some notification data could not be read. The list is incomplete.")
+        return "Some notification data could not be read. The list is incomplete."
     elseif value.state ~= "ready" and value.state ~= "empty" then
-        return omniwm.l10n("Loading notifications…")
+        return "Loading notifications…"
     end
     return sourceStatus(value)
 end
@@ -381,11 +381,11 @@ function render(ctx)
     if native and value and value.state == "accessDenied" then issue = nil end
     local scale = presentation.scale(ctx)
     local rows = { gap = 4 * scale, onClick = if native then "notifications center" else ui.popout,
-        help = issue or omniwm.l10n("Notifications"),
+        help = issue or "Notifications",
         presentation.icon(issue, 14 * scale, ctx) }
     if count > 0 then
-        local size = if ctx.data.bar.style.vertical then math.min(12 * scale, (ctx.data.bar.style.height - 8) / 2)
-            else 12 * scale
+        local size = if ctx.select("bar", "style", "vertical")
+            then math.min(12 * scale, (ctx.select("bar", "style", "height") - 8) / 2) else 12 * scale
         rows[#rows + 1] = presentation.text{ text = tostring(count), style = "small", size = size }
     end
     local bar = presentation.bar(ctx, rows)
@@ -402,26 +402,26 @@ function popout(ctx)
     local page = math.clamp(ctx.state.page or 1, 1, pages)
     local rows = { w = WIDTH, h = 520, pad = 12, gap = 10, center = false, scroll = true,
         ui.row{ w = WIDTH - 24, gap = 5,
-            presentation.text{ text = omniwm.l10n("Notifications"), style = "bold", grow = 1 },
-            button(omniwm.l10n("Clear All"),
+            presentation.text{ text = "Notifications", style = "bold", grow = 1 },
+            button("Clear All",
                 if canDismiss(value) and allSourcesSupported(value) and #items > 0 and not busy
                     then "notifications dismiss-all" else nil),
-            button(omniwm.l10n("Settings"), "notifications settings") } }
+            button("Settings", "notifications settings") } }
     local issue = status(value)
     if issue then
         text(rows, issue, WIDTH - 24, "body", "secondaryForeground")
     end
     if #items == 0 and canDismiss(value) then
-        rows[#rows + 1] = presentation.text{ text = omniwm.l10n("No retained notifications"), color = "secondaryForeground" }
+        rows[#rows + 1] = presentation.text{ text = "No retained notifications", color = "secondaryForeground" }
     end
     if value and value.action and value.action.state == "pending" then
-        text(rows, omniwm.l10n("Another notification action is still in progress."), WIDTH - 24, "small", "secondaryForeground")
+        text(rows, "Another notification action is still in progress.", WIDTH - 24, "small", "secondaryForeground")
     end
     if value and value.error and value.error ~= "" and value.error ~= "Notification snapshot incomplete" then
         text(rows, value.error, WIDTH - 24, "small", "secondaryForeground")
     end
     if value and value.kept and value.kept > 0 then
-        text(rows, omniwm.l10n("macOS kept notifications: %lld", value.kept), WIDTH - 24, "small", "secondaryForeground")
+        text(rows, string.format("macOS kept notifications: %d", value.kept), WIDTH - 24, "small", "secondaryForeground")
     end
     local panelAction = nil
     local action = if value then value.action else nil
@@ -439,7 +439,7 @@ function popout(ctx)
         local progress = { w = WIDTH - 24, gap = 6 }
         text(progress, batchMessage(batch), WIDTH - 110, "small", "secondaryForeground")
         if batch.active then
-            progress[#progress + 1] = button(omniwm.l10n("Cancel"),
+            progress[#progress + 1] = button("Cancel",
                 if batch.state ~= "cancelling" then "notifications cancel-dismiss-all" else nil)
         end
         rows[#rows + 1] = ui.row(progress)
@@ -455,9 +455,9 @@ function popout(ctx)
     end
     if pages > 1 then
         rows[#rows + 1] = ui.row{ w = WIDTH - 24, gap = 8, center = true,
-            button(omniwm.l10n("Previous"), function(state) state.state.page = math.max(1, page - 1) end),
+            button("Previous", function(state) state.state.page = math.max(1, page - 1) end),
             presentation.text{ text = tostring(page) .. " / " .. tostring(pages), style = "small", color = "secondaryForeground" },
-            button(omniwm.l10n("Next"), function(state) state.state.page = math.min(pages, page + 1) end) }
+            button("Next", function(state) state.state.page = math.min(pages, page + 1) end) }
     end
     return presentation.panel(ctx, rows)
 end

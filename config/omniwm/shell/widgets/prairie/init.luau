@@ -65,18 +65,7 @@ local function snow(s: number, h: number)
     return flakes
 end
 
--- How many coding agents are waiting on you, from the agents widget's feed (nil when it's stale or missing).
-local function attention(ctx): number?
-    local raw = ctx.data.vars.agents
-    if not raw then return nil end
-    if ctx.state.raw ~= raw then
-        local ok, decoded = pcall(json.decode, raw)
-        ctx.state.raw, ctx.state.crew = raw, if ok then decoded else nil
-    end
-    local crew = ctx.state.crew
-    if type(crew) ~= "table" or ctx.data.seconds - (crew.t or 0) >= 120 then return nil end
-    return crew.attention or 0
-end
+local agents = require("../lib/feeds").agents
 
 -- poses: asleep, awake, zoomies, alert (an agent needs you), peek (camera's on)
 local function cat(ctx, pose: string, partying: boolean, size: number, window: number)
@@ -120,7 +109,8 @@ function render(ctx)
     local cpu = data.cpu or 0
     local temp = data.thermal and data.thermal.cpu
     local hot = temp ~= nil and temp > 90 -- same line as the built-in system-stats widget
-    local waiting = attention(ctx)
+    local crew = agents(ctx)
+    local waiting = crew and crew.attention
     if waiting then
         -- everyone who needed you got handled: happy wiggle (same moment the agents widget says "vibes: immaculate")
         if (ctx.state.lastWaiting or 0) > 0 and waiting == 0 then ctx.state.petted = os.time() end

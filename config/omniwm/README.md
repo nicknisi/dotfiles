@@ -1,12 +1,47 @@
 # OmniWM
 
-Native OmniWM 0.7.4 configuration based on `../hypr/`, with macOS app rules
-from `../aerospace/`. No Karabiner, skhd, or shortcut daemon required.
+OmniWM 0.9.5 (build 91, IPC 25). `settings.luau` is the live settings file,
+including shortcuts, app rules, workspaces and monitor overrides. Settings
+edits write back to it. `schemaVersion = 5` belonged to the legacy TOML
+importer, not the Luau table. Don't keep a second settings file.
 
-`settings.toml` is a full schema-v4 file because OmniWM requires every hotkey
-action exactly once, including unassigned actions. It live-reloads; changes in
-OmniWM Settings also write back to this file. Local IPC is enabled for the bundled
-`/Applications/OmniWM.app/Contents/MacOS/omniwmctl` CLI.
+In [this build's importer](https://github.com/OmniNull/OmniWM/blob/ecc0cf6defba0c9b7140f6967ea82deefc6a2e9c/Sources/OmniWM/Core/Config/TOMLImport/TOMLImportLaunch.swift#L94-L113),
+OmniWM reads TOML only when the destination Luau file is absent. It leaves
+the old file behind. [SettingsFilePersistence](https://github.com/OmniNull/OmniWM/blob/ecc0cf6defba0c9b7140f6967ea82deefc6a2e9c/Sources/OmniWM/Core/Config/SettingsFilePersistence.swift#L474-L485)
+saves Luau. Back up both files on older machines and compare any settings
+written to TOML after migration, especially display UUIDs, before retiring it.
+
+## Bar and island
+
+`bin/bar` lists the looks. Use `bar bridge`, `bar next` or `bar prev`;
+`crew` maps to the `wayline` profile. OmniWM writes the active profile and
+personal overrides to `shell/shell.luau`. Look-specific code lives in
+`shell/<profile>/`; the six local widgets and their helpers live in
+`shell/widgets/` and `shell/lib/`. Don't patch the app-managed `shell/default/`
+or its declarations. `bin/theme` renders the current pack into the ignored
+`shell/themes/dotfiles.luau`; `wallpaper` is built into OmniWM.
+
+`omniwm-agents` and `omniwm-calendar` push JSON into in-memory shell vars.
+A missing or invalid feed, or no update for 120s (agents) or 300s (meetings),
+shows an unknown crew count or falls back to the native calendar. The next
+valid push restores the data. The island uses the same agent snapshot and
+shows the current theme's tagline. The producers run as LaunchAgents installed
+by `mise bootstrap`.
+
+For a triangle, query **both** profile problems and per-widget state. An
+empty problems list can still mean a failed widget or a bundled fallback:
+
+```sh
+ctl=/Applications/OmniWM.app/Contents/MacOS/omniwmctl
+"$ctl" version
+"$ctl" query shell-widgets | jq '.result.payload | {profile, problems, bad: [.widgets[] | select(.error or .state != "loaded")]}'
+python3 config/omniwm/check.py --live
+```
+
+In 0.9.5 the old `omniwm.l10n` function is gone. It broke the custom bell
+during render, the status widget when opening Wi-Fi, and calendar and other
+panels on demand. Use strings and Luau `string.format` (`%d`, not `%lld`).
+Test popouts as well as the initial render after an upgrade.
 
 ## Workspaces
 
@@ -56,9 +91,9 @@ All use **Option** in place of Super, leaving Command shortcuts to macOS apps.
 | Option + Shift + Tab | Overview |
 | Control + Option + Tab | Previous workspace |
 | Control + Option + Shift + H/J/K/L | Move the current workspace and all its windows to the monitor left/below/above/right (use J/K when displays are stacked vertically) |
-| Option + Space | OmniWM command palette |
+| Option + M / Option + Shift + M | Toggle / assign scratchpad 1 (Comms) |
+| Control + Command + Tab / grave | Next / last monitor |
 | Option + grave | Built-in Quake terminal: bottom, 80% wide, 65% high |
-| Option + drag / right-drag | Swap tiled windows / resize |
 
 Dwindle groups use J/K to change tabs; Shift+H/J/K/L joins or extracts a tab.
 There is no direct Hyprland group-toggle equivalent. Dwindle smart resize uses
@@ -79,24 +114,23 @@ if macOS intercepts them. This config does not change system preferences.
   theme cycling, lock, and capture shortcuts are not ported. Use existing macOS
   or Raycast shortcuts instead. Command+Space remains untouched.
 - Clipboard history is enabled. No global keyboard remapping is enabled.
-- Borders are 2pt, inner gaps 8pt (Hyprland's two 4px half-gaps), and side/bottom
-  outer gaps 8pt. Top clearance matches AeroSpace's 50pt below the menu bar
-  (SketchyBar: y_offset 6 + height 36 + 8pt gap). OmniWM measures `outer.top`
-  from the physical edge and subtracts the menu bar, so it is menu bar + 50:
-  89 on the notched built-in display (39pt bar), 74 via `monitorGapOverrides`
-  on the Studio Displays (24pt bar), 80 on the Studio Display XDR (30pt bar).
-- New displays are handled automatically. OmniWM only takes a fixed single-window
-  size and an edge-measured top gap, so `bin/omniwm-monitors` appends a
-  `monitorDwindleOverrides` entry (about 83% × 80% of the screen) and, if the
-  menu bar differs, a `monitorGapOverrides` entry (menu bar + 50) for any
-  connected display that lacks one. While OmniWM's own workspace bar is on for
-  a display, it sets that display's `outerGapTop` to menu bar + 12 instead (no
-  SketchyBar clearance), and back to + 50 when the bar is off, so hand-tuned
-  top gaps on connected displays get overwritten. It never changes existing
-  `singleWindowFit` entries. On macOS, `mise bootstrap` installs the
-  `com.nicknisi.omniwm-monitors` LaunchAgent, which runs the script on every
-  display or workspace-bar change (log: `/tmp/com.nicknisi.omniwm-monitors.log`). Run
-  `omniwm-monitors --dry-run` to preview.
+- Borders are 2pt. The global gaps are 8pt inside, 12pt left/right/top and
+  4pt below. The eight looks use a 40pt full-width workspace bar split
+  around the notch, with the island centered on displays without a notch.
+- `bin/omniwm-monitors` watches display and workspace-bar events. It uses
+  OmniWM's UUID, not a name or a match between two coordinate systems. New
+  displays get a single-window fit of about 5/6 by 80% (nearest 10pt).
+  Existing fits and disconnected displays stay untouched. Connected top
+  gaps track the menu height plus 12pt with the native bar, plus 50pt
+  otherwise. A new gap matching the global top needs no override.
+- Run `bin/omniwm-monitors --dry-run` to preview. The script and checker
+  share a non-executing reader for OmniWM's generated literal settings
+  table. Computed Luau settings are not supported by these tools. The
+  watcher refuses to edit unfamiliar syntax. It patches only the relevant
+  entries and replaces the resolved target atomically. After updating the
+  script restart the existing watcher with
+  `launchctl kickstart -k gui/$(id -u)/com.nicknisi.omniwm-monitors`.
+  See `/tmp/com.nicknisi.omniwm-monitors.log` for errors.
 - Don't run AeroSpace alongside OmniWM. SketchyBar supports both WMs; with IPC
   enabled, start `sketchybar` to use its workspace pills and custom widgets (see
   `../sketchybar/README.md`). Disable the native workspace bar separately if desired.
@@ -109,12 +143,22 @@ existing `~/.config/omniwm` directory:
 ```sh
 mise bootstrap dotfiles apply ~/.config/omniwm
 python3 config/omniwm/check.py
+bash bin/tests/bar.sh
+python3 -B bin/tests/omniwm-agents.py
+python3 -B bin/tests/omniwm-monitors.py
+python3 -B bin/tests/omniwm-widgets.py  # requires the Luau CLI on PATH
 /Applications/OmniWM.app/Contents/MacOS/omniwmctl query workspaces \
   --fields number,display-name,layout --format table
 ```
 
-The Python check validates our mapping and collision invariants, not OmniWM's
-entire schema. Settings → Troubleshooting provides OmniWM's own diagnostics.
+The offline check validates this profile, not the entire OmniWM schema.
+The Luau test runs the actual local renders and popouts with simulated
+host data; it cannot check native layout. For each look, check `--live` on
+launch, after a file reload and after switching. Open Wi-Fi, battery, Keep
+Awake, notifications, calendar, crew, Control Center and the island. Check
+for clipping near the notch and on external displays. To test recovery,
+unset `agents`, `meetings` or `theme` with `"$ctl" shell unset <key>` and wait
+for the LaunchAgents to republish. Don't clear real notifications as a test.
 
 References: [settings](https://omniwm.app/config/settings-reference/),
 [keys](https://omniwm.app/guides/keyboard-shortcuts/),

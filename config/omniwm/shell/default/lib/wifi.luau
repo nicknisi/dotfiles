@@ -26,12 +26,12 @@ end
 
 local function quality(rssi: number): string
     if rssi >= -60 then
-        return omniwm.l10n("Excellent")
+        return "Excellent"
     end
     if rssi >= -70 then
-        return omniwm.l10n("Good")
+        return "Good"
     end
-    return if rssi >= -80 then omniwm.l10n("Fair") else omniwm.l10n("Weak")
+    return if rssi >= -80 then "Fair" else "Weak"
 end
 
 local function sector(inner: number, outer: number): string
@@ -56,15 +56,15 @@ function wifi.state(ctx)
     local wired = connection ~= nil and connection.kind == "ethernet"
     if not data then
         return if wired then { wired = true, available = false, power = false, connected = false, level = -1,
-            help = omniwm.l10n("Ethernet") } else nil
+            help = "Ethernet" } else nil
     end
     return { wired = wired, available = true, power = data.power, connected = data.connected, ssid = data.ssid,
         rssi = data.rssi, level = if data.connected then bars(data.rssi) else -1,
-        help = if wired then omniwm.l10n("Ethernet")
-            elseif not data.power then omniwm.l10n("Wi-Fi: Off")
+        help = if wired then "Ethernet"
+            elseif not data.power then "Wi-Fi: Off"
             elseif data.ssid then data.ssid
-            elseif data.connected then omniwm.l10n("Wi-Fi: Connected")
-            else omniwm.l10n("Wi-Fi: Not Connected") }
+            elseif data.connected then "Wi-Fi: Connected"
+            else "Wi-Fi: Not Connected" }
 end
 
 function wifi.glyph(state, size: number)
@@ -86,34 +86,34 @@ function wifi.model(ctx)
     m.details = {}
     m.actions = {}
     if not data then
-        local unavailable = omniwm.l10n("Unavailable")
+        local unavailable = "Unavailable"
         m.status, m.connectionStatus, m.name = unavailable, unavailable, unavailable
     else
-        m.status = if data.power then omniwm.l10n("On") else omniwm.l10n("Off")
-        m.connectionStatus = if not data.power then omniwm.l10n("Off")
-            elseif data.connected then omniwm.l10n("Connected") else omniwm.l10n("Not Connected")
-        m.name = data.ssid or omniwm.l10n("Network name hidden")
+        m.status = if data.power then "On" else "Off"
+        m.connectionStatus = if not data.power then "Off"
+            elseif data.connected then "Connected" else "Not Connected"
+        m.name = data.ssid or "Network name hidden"
         if data.power and data.connected then
             if data.rssi then
-                m.details[#m.details + 1] = { symbol = "cellularbars", label = omniwm.l10n("Signal"),
+                m.details[#m.details + 1] = { symbol = "cellularbars", label = "Signal",
                     value = string.format("%d dBm · %s", data.rssi, quality(data.rssi)) }
             end
             if data.band then
                 m.details[#m.details + 1] = { symbol = "antenna.radiowaves.left.and.right",
-                    label = omniwm.l10n("Band"),
+                    label = "Band",
                     value = if data.channel then string.format("%s · %d", data.band, data.channel) else data.band }
             end
             if data.security then
-                m.details[#m.details + 1] = { symbol = "lock", label = omniwm.l10n("Security"), value = data.security }
+                m.details[#m.details + 1] = { symbol = "lock", label = "Security", value = data.security }
             end
         end
         if data.power and data.location ~= "authorized" then
             m.actions[#m.actions + 1] = { symbol = "location.fill",
-                text = omniwm.l10n("Allow Location Access to show the network name"), command = "wifi authorize",
+                text = "Allow Location Access to show the network name", command = "wifi authorize",
                 wrap = true, prompt = true }
         end
     end
-    m.actions[#m.actions + 1] = { symbol = "gearshape", text = omniwm.l10n("Wi-Fi Settings…"), command = wifi.settings,
+    m.actions[#m.actions + 1] = { symbol = "gearshape", text = "Wi-Fi Settings…", command = wifi.settings,
         wrap = true }
     return m
 end
@@ -134,9 +134,9 @@ end
 
 local function network(entry, data, width: number)
     local failed = data.failure ~= nil and data.failure.id == entry.id
-    local status = if data.joining == entry.id then omniwm.l10n("Joining…")
+    local status = if data.joining == entry.id then "Joining…"
         elseif failed then data.failure.message
-        elseif entry.opensSettings then omniwm.l10n("Opens Wi-Fi Settings")
+        elseif entry.opensSettings then "Opens Wi-Fi Settings"
         else entry.security
     local labels = { gap = 2, center = false, grow = 1,
         look.text{ text = entry.ssid, size = 13, maxWidth = width - 96 } }
@@ -175,23 +175,23 @@ function wifi.networkSections(ctx, width: number)
     end
     local lists = { w = width, gap = 12, center = false }
     if #data.known > 0 then
-        local group = { w = width, header(omniwm.l10n("Known Networks"), width) }
+        local group = { w = width, header("Known Networks", width) }
         for _, entry in data.known do
             group[#group + 1] = network(entry, data, width)
         end
         lists[#lists + 1] = look.group(group)
     end
     local refresh = if data.scanning
-        then look.text{ text = omniwm.l10n("Scanning…"), size = 11, color = "secondaryForeground" }
+        then look.text{ text = "Scanning…", size = 11, color = "secondaryForeground" }
         else ui.row{ pad = 2, radius = look.radius(6), hover = look.hover, onClick = "wifi scan",
-            help = omniwm.l10n("Scan for Networks"),
+            help = "Scan for Networks",
             look.glyph{ name = "arrow.clockwise", w = 12, h = 12, color = "secondaryForeground" } }
-    local group = { w = width, header(omniwm.l10n("Other Networks"), width, refresh) }
+    local group = { w = width, header("Other Networks", width, refresh) }
     for _, entry in data.other do
         group[#group + 1] = network(entry, data, width)
     end
     if #data.other == 0 and not data.scanning then
-        group[#group + 1] = look.text{ text = omniwm.l10n("No Networks Found"), size = 13,
+        group[#group + 1] = look.text{ text = "No Networks Found", size = 13,
             color = "secondaryForeground" }
     end
     lists[#lists + 1] = look.group(group)
@@ -211,7 +211,7 @@ function wifi.content(ctx, width: number?, m, sections: { any }?)
     width = width or look.width
     m = m or wifi.model(ctx)
     if not m then
-        return actions.notice(omniwm.l10n("Unavailable"), width)
+        return actions.notice("Unavailable", width)
     end
     local rows = { w = width, gap = 12, center = false }
     if m.wired then
@@ -220,12 +220,12 @@ function wifi.content(ctx, width: number?, m, sections: { any }?)
                 ui.stack{ w = 36, h = 36, radius = look.radius(18), fill = "accent",
                     look.glyph{ name = "network", size = 18, color = "accentForeground" } },
                 ui.column{ gap = 3, center = false,
-                    look.text{ text = omniwm.l10n("Ethernet"), size = 13, weight = "medium", maxWidth = width - 72 },
-                    look.text{ text = omniwm.l10n("Connected"), size = 11, color = "secondaryForeground" } } } }
+                    look.text{ text = "Ethernet", size = 13, weight = "medium", maxWidth = width - 72 },
+                    look.text{ text = "Connected", size = 11, color = "secondaryForeground" } } } }
     end
     if m.available then
         rows[#rows + 1] = ui.row{ w = width,
-            look.text{ text = omniwm.l10n("Wi-Fi"), size = 14, weight = "semibold", grow = 1 },
+            look.text{ text = "Wi-Fi", size = 14, weight = "semibold", grow = 1 },
             look.text{ text = m.status, size = 13, color = "secondaryForeground" } }
     end
     if m.power and m.connected then
@@ -241,7 +241,7 @@ function wifi.content(ctx, width: number?, m, sections: { any }?)
         rows[#rows + 1] = look.group(card)
     elseif m.power then
         rows[#rows + 1] = look.group{ w = width,
-            look.text{ text = omniwm.l10n("Not Connected"), size = 13, color = "secondaryForeground" } }
+            look.text{ text = "Not Connected", size = 13, color = "secondaryForeground" } }
     end
     for _, section in sections or {} do
         rows[#rows + 1] = section
@@ -285,7 +285,7 @@ function wifi.networksPopout(ctx)
     end
     if joining then
         m.connected, m.name, m.level, m.details = true, joining.ssid, -1, {}
-        m.connectionStatus = omniwm.l10n("Joining…")
+        m.connectionStatus = "Joining…"
     end
     return look.panel(ctx, { w = width + 28, wifi.content(ctx, width, m, sections) })
 end

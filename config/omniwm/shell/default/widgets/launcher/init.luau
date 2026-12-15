@@ -7,7 +7,7 @@ function render(ctx)
     local settings = ctx.data.settings or {}
     local state = { symbol = settings.symbol or "magnifyingglass",
         command = if settings.mode then "open-command-palette " .. settings.mode else "open-command-palette" }
-    local behaviour = { onClick = state.command, help = omniwm.l10n("Toggle Command Palette") }
+    local behaviour = { onClick = state.command, help = "Toggle Command Palette" }
     local button = look.launcherBar and look.launcherBar(ctx, state)
     if not button then
         local props = table.clone(behaviour)

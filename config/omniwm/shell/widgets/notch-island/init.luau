@@ -31,28 +31,13 @@ local ROBOT = "M12,2A2,2 0 0,1 14,4C14,4.74 13.6,5.39 13,5.73V7H14A7,7 0 0,1 21,
 
 -- Data -------------------------------------------------------------------------------------------
 
-local function agents(ctx)
-    local raw = ctx.data.vars.agents
-    if raw and ctx.state.agentsRaw ~= raw then
-        ctx.state.agentsRaw, ctx.state.agents = raw, json.decode(raw)
-    end
-    local d = raw and ctx.state.agents
-    return if d and ctx.data.seconds - d.t < 120 then d else nil
-end
-
-local function theme(ctx)
-    local raw = ctx.data.vars.theme
-    if raw and ctx.state.themeRaw ~= raw then
-        ctx.state.themeRaw, ctx.state.theme = raw, json.decode(raw)
-    end
-    return raw and ctx.state.theme
-end
+local feeds = require("../lib/feeds")
 
 local function meeting(ctx)
     local cal = ctx.data.calendar
     if not cal or cal.access ~= "full" then return nil end
     local now = ctx.data.seconds
-    for _, event in cal.events do
+    for _, event in cal.events or {} do
         if not event.allDay and event["end"] > now then
             local mins = math.ceil((event.start - now) / 60)
             return { id = event.id, title = event.title, color = event.color, mins = mins,
@@ -84,7 +69,7 @@ end
 -- switch qualify; songs and agents update quietly (the wings and the bar's crew show them).
 local function liveMoments(ctx, next)
     local state, now = ctx.state, ctx.data.seconds
-    local pack = theme(ctx)
+    local pack = feeds.theme(ctx)
     local packName = pack and pack.name
     if packName and state.pack ~= nil and packName ~= state.pack then state.peekUntil = now + PEEK end
     state.pack = packName or state.pack
@@ -174,7 +159,7 @@ end
 local function expanded(ctx, media, d, next, width: number)
     local rows = { w = width, gap = 12, center = false }
     if media then
-        local inner = width - 64 - 12 - 120
+        local inner = width - (if LINER then 93 else 64) - 24 - 90
         rows[#rows + 1] = ui.row{ w = width, gap = 12,
             cover(media, 64),
             ui.column{ gap = 3, center = false, grow = 1,
@@ -208,11 +193,11 @@ local function expanded(ctx, media, d, next, width: number)
     end
     if #chips > 0 then rows[#rows + 1] = ui.row(chips) end
     -- The theme pack's tagline signs off the island ("green phosphor, no mercy").
-    local pack = theme(ctx)
+    local pack = feeds.theme(ctx)
     if pack and pack.tagline ~= "" then
         rows[#rows + 1] = ui.row{ w = width, gap = 8,
             ui.text{ text = pack.tagline, font = "Monaspace Radon", size = 12, color = DIM, grow = 1, maxWidth = width - 120 },
-            ui.text{ text = pack.name, font = "Monaspace Neon", size = 10, color = "#71717a" } }
+            ui.text{ text = pack.name, font = "Monaspace Neon", size = 11, color = DIM, maxWidth = 112 } }
     end
     return ui.column(rows)
 end
@@ -227,7 +212,7 @@ function render(ctx)
     local h = if notch then notch.h else PILL_H
     local media = ctx.data.media
     if media and media.title == "" then media = nil end
-    local d, next = agents(ctx), meeting(ctx)
+    local d, next = feeds.agents(ctx), meeting(ctx)
     local peeking = liveMoments(ctx, next)
     local open = ctx.state.open or peeking
     local left, right = wings(ctx, media, next)

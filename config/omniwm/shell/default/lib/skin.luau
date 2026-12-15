@@ -20,7 +20,7 @@ local function skin(look)
     look.size = sizes
 
     look.scale = look.scale or function(ctx)
-        return ctx.data.bar.style.height / look.base
+        return ctx.select("bar", "style", "height") / look.base
     end
     look.px = look.px or function(ctx, role)
         return look.size[role] * look.scale(ctx)
@@ -43,7 +43,7 @@ local function skin(look)
         return ui.symbol(props)
     end
     look.barSymbolProps = look.barSymbolProps or function(ctx, props)
-        if not ctx.data.bar.style.vertical then
+        if not ctx.select("bar", "style", "vertical") then
             props.size = look.px(ctx, "barSymbol")
             props.weight = look.barWeight
         end
@@ -74,14 +74,14 @@ local function skin(look)
         return "battery.0percent"
     end
     local function capsuled(ctx)
-        local bar = ctx and ctx.data.bar and ctx.data.bar.style
-        return look.capsules and bar and bar.transparent and bar.backgrounds
+        return look.capsules and ctx and ctx.select("bar", "style", "transparent")
+            and ctx.select("bar", "style", "backgrounds")
     end
     look.bar = look.bar or function(ctx, props)
-        local bar = ctx.data.bar.style
         local scale = look.scale(ctx)
         local capsule = capsuled(ctx)
-        local size = bar.height - 4
+        local size = ctx.select("bar", "style", "height") - 4
+        local vertical = ctx.select("bar", "style", "vertical")
         props.gap = props.gap or 5 * scale
         props.pad = props.pad or 4 * scale
         props.radius = look.radius(6 * scale)
@@ -97,16 +97,16 @@ local function skin(look)
             props.border = props.border or "border"
             props.borderWidth = props.borderWidth or 0.5
             local edge = math.max(0, math.round(size * 0.3) - props.gap)
-            if not bar.vertical and not props.w then
+            if not vertical and not props.w then
                 props.pad = 0
                 table.insert(props, 1, ui.box{ w = edge, h = 1 })
                 props[#props + 1] = ui.box{ w = edge, h = 1 }
-            elseif bar.vertical and not props.h then
+            elseif vertical and not props.h then
                 props.pad = 0
                 table.insert(props, 1, ui.box{ w = 1, h = edge })
                 props[#props + 1] = ui.box{ w = 1, h = edge }
             end
-        elseif bar.backgrounds then
+        elseif ctx.select("bar", "style", "backgrounds") then
             props.fill = props.fill or "foreground/0.06"
         end
         props.symbol = nil
@@ -117,7 +117,7 @@ local function skin(look)
             props.pad = 0
             return ui.stack(props)
         end
-        if bar.vertical then
+        if vertical then
             props.w = props.w or size
             return ui.column(props)
         end

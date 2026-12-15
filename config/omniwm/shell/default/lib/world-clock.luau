@@ -24,9 +24,9 @@ local function moment(ctx: Context, zone: string?): Moment?
 end
 
 local function relative(here: Moment, there: Moment): string
-    local day = if there.day > here.day then omniwm.l10n("Tomorrow")
-        elseif there.day < here.day then omniwm.l10n("Yesterday")
-        else omniwm.l10n("Today")
+    local day = if there.day > here.day then "Tomorrow"
+        elseif there.day < here.day then "Yesterday"
+        else "Today"
     local minutes = there.minutes - here.minutes
     if minutes == 0 then
         return day
@@ -70,7 +70,7 @@ function worldClock.content(ctx, width: number?, m)
     width = width or look.width
     m = m or worldClock.model(ctx)
     if not m then
-        return actions.notice(omniwm.l10n("Unavailable"), width)
+        return actions.notice("Unavailable", width)
     end
     local group = { w = width }
     for _, clock in m.clocks do
@@ -83,7 +83,7 @@ function worldClock.content(ctx, width: number?, m)
             look.text{ text = clock.time, size = 22, weight = "medium", maxWidth = 106 } }
     end
     return ui.column{ w = width, gap = 12, center = false,
-        look.heading(omniwm.l10n("World Clock"), width),
+        look.heading("World Clock", width),
         look.group(group) }
 end
 

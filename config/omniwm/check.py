@@ -1,21 +1,36 @@
-"""Check this profile's invariants with Python 3.11+; no dependencies."""
+"""Check the literal Luau profile. With --live also check the running OmniWM shell."""
 
+import argparse
 from collections import Counter
+import json
 from pathlib import Path
-import tomllib
+import subprocess
+import sys
 
-with Path(__file__).with_name("settings.toml").open("rb") as file:
-    config = tomllib.load(file)
+sys.dont_write_bytecode = True
+from luau_settings import Settings
 
-assert config["schemaVersion"] == 4
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--live", action="store_true")
+args = parser.parse_args()
+root = Path(__file__).resolve().parent
+config = Settings((root / "settings.luau").read_text()).data
+assert not (root / "settings.toml").exists(), "legacy import file returned"
+assert "schemaVersion" not in config
+assert config["general"]["ipcEnabled"] is True
 hotkeys = config["hotkeys"]
-assert len({entry["id"] for entry in hotkeys}) == len(hotkeys) == 214
+assert len({entry["id"] for entry in hotkeys}) == len(hotkeys) == 270
 bindings = {entry["id"]: entry["binding"] for entry in hotkeys}
-assigned = Counter(value for value in bindings.values() if value != "Unassigned")
+# Default is a context-specific palette/overview action, not a key chord.
+defaults = [key for key, value in bindings.items() if value == "Default"]
+assert len(defaults) == 24 and all(key.startswith(("palette.", "overview.")) for key in defaults)
+assigned = Counter(value for value in bindings.values() if value not in ("Default", "Unassigned"))
+assert sum(assigned.values()) == 95
 assert all(count == 1 for count in assigned.values()), assigned
 assert config["general"]["systemHyperTrigger"] == "None"
 assert config["general"]["defaultLayoutType"] == "dwindle"
-assert config["focus"]["followsWindowToMonitor"] is False
+assert config["focus"]["followsWindowToMonitor"] is True
+assert config["routing"]["mode"] == "macOS"
 
 # Workspaces 1-9 are plain numbers on Option+digit; the lettered workspaces
 # live at 11-18 on Option+letter. Hotkey ids are zero-based (workspace N -> .N-1).
@@ -28,6 +43,7 @@ for workspace in workspaces:
     key = expected[number]
     assert workspace.get("displayName", str(number)) == key
     assert workspace["monitorAssignment"] == {"type": "main"}
+    assert workspace["layoutType"] in ("default", "dwindle")
     assert bindings[f"switchWorkspace.{number - 1}"] == f"Option+{key}"
     assert bindings[f"moveToWorkspace.{number - 1}"] == f"Option+Shift+{key}"
 for slot in range(1, 10):
@@ -45,12 +61,31 @@ assert bindings["toggleFocusedWindowFloating"] == "Option+Shift+Space"
 assert bindings["resizeFocusedWindow.grow"] == "Option+Shift+Equal"
 assert bindings["resizeFocusedWindow.shrink"] == "Option+Shift+Minus"
 
+assert bindings["toggleScratchpad.1"] == "Option+M"
+assert bindings["assignFocusedWindowToScratchpad.1"] == "Option+Shift+M"
+assert bindings["toggleQuakeTerminal"] == "Option+Grave"
+assert bindings["focusMonitorNext"] == "Control+Command+Tab"
+assert bindings["focusMonitorLast"] == "Control+Command+Grave"
+
 names = {workspace["name"] for workspace in workspaces}
+assert len({rule["id"] for rule in config["appRules"]}) == len(config["appRules"]) == 36
 for rule in config["appRules"]:
     if "assignToWorkspace" in rule:
         assert rule["assignToWorkspace"] in names, rule
 routes = {rule["bundleId"]: rule.get("assignToWorkspace") for rule in config["appRules"]}
 for bundle, target in {
+    "com.apple.MobileSMS": "12",
+    "com.microsoft.VSCode": "13",
+    "com.github.wez.wezterm": "13",
+    "com.google.Chrome": "16",
+    "com.google.Chrome.canary": "16",
+    "com.apple.Safari": "16",
+    "com.apple.iCal": "15",
+    "notion.id": "15",
+    "com.readdle.SparkDesktop": "15",
+    "com.mimestream.Mimestream": "15",
+    "com.linear": "15",
+    "com.omnigroup.OmniFocus4": "17",
     "com.mitchellh.ghostty": "13",
     "com.hnc.Discord": "12",
     "com.brave.Browser.origin": "16",
@@ -68,4 +103,33 @@ assert config["gestures"]["workspaceSwipeEnabled"] is True
 assert config["quakeTerminal"]["position"] == "bottom"
 assert config["quakeTerminal"]["widthPercent"] == 80.0
 assert config["quakeTerminal"]["heightPercent"] == 65.0
-print(f"OK: {len(workspaces)} workspaces, {len(hotkeys)} action IDs, {len(assigned)} unique shortcuts; routes and gestures checked")
+for table, minimum in (("monitorDwindleOverrides", 18), ("monitorGapOverrides", 15)):
+    rows = config[table]
+    assert len({row["monitorDisplayUUID"].upper() for row in rows}) == len(rows) >= minimum
+    assert len({row["id"] for row in rows}) == len(rows)
+    for row in rows:
+        if table == "monitorGapOverrides":
+            assert isinstance(row["outerGapTop"], (int, float)) and row["outerGapTop"] >= 0
+        else:
+            width, height = row["singleWindowFit"].split("x")
+            assert int(width) > 0 and int(height) > 0
+
+shell = root / "shell"
+profiles = "wayline phosphor liner sky outrun bridge arcade blueprint".split()
+for folder in ["lib", "widgets", *(f"{name}/lib" for name in profiles)]:
+    for file in (shell / folder).rglob("*.luau"):
+        text = file.read_text()
+        assert "omniwm.l10n" not in text and "%lld" not in text, file
+print(f"OK: {len(workspaces)} workspaces, {len(hotkeys)} action IDs, {len(assigned)} unique shortcuts; "
+      "routes, gestures, monitors and shell API checked")
+
+if args.live:
+    ctl = "/Applications/OmniWM.app/Contents/MacOS/omniwmctl"
+    payload = json.loads(subprocess.check_output([ctl, "query", "shell-widgets"]))["result"]["payload"]
+    assert payload["profile"] in profiles and not payload["problems"], payload
+    widgets = {widget["name"]: widget for widget in payload["widgets"]}
+    for widget in widgets.values():
+        assert widget["state"] == "loaded" and not widget.get("error"), widget
+    for name in ("status", "notifications", "agents", "fantastical", "prairie", "notch-island"):
+        assert Path(widgets[name]["source"]).resolve() == shell / "widgets" / name / "init.luau", name
+    print(f"OK: {payload['profile']}: {len(widgets)} loaded, all six custom sources, no problems or fallbacks")

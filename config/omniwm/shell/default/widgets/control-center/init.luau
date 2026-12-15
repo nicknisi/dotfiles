@@ -14,19 +14,19 @@ local stats = require("../lib/stats")
 local CONTENT = look.panelWidth("control-center")
 local INNER = CONTENT - 24
 local TABS = {
-    { id = "overview", symbol = "square.grid.2x2", label = omniwm.l10n("Control Center") },
-    { id = "audio", symbol = "speaker.wave.2.fill", label = omniwm.l10n("Audio") },
-    { id = "displays", symbol = "display", label = omniwm.l10n("Displays") },
-    { id = "media", symbol = "music.note", label = omniwm.l10n("Media") },
-    { id = "calendar", symbol = "calendar", label = omniwm.l10n("Calendar") },
-    { id = "weather", symbol = "cloud.sun.fill", label = omniwm.l10n("Weather") },
-    { id = "system", symbol = "gauge.with.needle", label = omniwm.l10n("System") },
+    { id = "overview", symbol = "square.grid.2x2", label = "Control Center" },
+    { id = "audio", symbol = "speaker.wave.2.fill", label = "Audio" },
+    { id = "displays", symbol = "display", label = "Displays" },
+    { id = "media", symbol = "music.note", label = "Media" },
+    { id = "calendar", symbol = "calendar", label = "Calendar" },
+    { id = "weather", symbol = "cloud.sun.fill", label = "Weather" },
+    { id = "system", symbol = "gauge.with.needle", label = "System" },
 }
 local GAUGES = {
-    { key = "cpu", label = omniwm.l10n("CPU") },
-    { key = "gpu", label = omniwm.l10n("GPU") },
-    { key = "memory", label = omniwm.l10n("Memory") },
-    { key = "disk", label = omniwm.l10n("Disk") },
+    { key = "cpu", label = "CPU" },
+    { key = "gpu", label = "GPU" },
+    { key = "memory", label = "Memory" },
+    { key = "disk", label = "Disk" },
 }
 
 local function card(props)
@@ -61,7 +61,7 @@ local function brightnessCard(ctx, unavailable: string)
     local displays = brightness and brightness.displays or {}
     if brightness and brightness.available and not brightness.mainDisplayId then
         displays = table.clone(displays)
-        table.insert(displays, 1, { name = omniwm.l10n("Main Display"), value = brightness.value, available = true })
+        table.insert(displays, 1, { name = "Main Display", value = brightness.value, available = true })
     end
     local rows = { w = INNER, gap = 8, center = false }
     for _, display in displays do
@@ -76,15 +76,15 @@ local function brightnessCard(ctx, unavailable: string)
         rows.h = 240
         rows.scroll = true
     end
-    return card{ look.heading(omniwm.l10n("Brightness")), ui.column(rows) }
+    return card{ look.heading("Brightness"), ui.column(rows) }
 end
 
 local function displaysTab(ctx)
-    local unavailable = omniwm.l10n("Unavailable")
+    local unavailable = "Unavailable"
     local nightShift = ctx.data.nightShift
     local available = nightShift and nightShift.available
     local enabled = available and nightShift.enabled
-    local nightShiftStatus = if not available then unavailable elseif enabled then omniwm.l10n("On") else omniwm.l10n("Off")
+    local nightShiftStatus = if not available then unavailable elseif enabled then "On" else "Off"
     return ui.column{ w = CONTENT, gap = 8, center = false,
         brightnessCard(ctx, unavailable),
         card{ hover = if available then look.hover else nil,
@@ -92,12 +92,12 @@ local function displaysTab(ctx)
             ui.row{ w = INNER, gap = 8,
                 look.glyph{ name = "sun.horizon", w = 22, h = 16,
                     color = if enabled then "accent" else "secondaryForeground" },
-                look.text{ text = omniwm.l10n("Night Shift"), size = 13, grow = 1 },
+                look.text{ text = "Night Shift", size = 13, grow = 1 },
                 look.text{ text = nightShiftStatus, size = 13, color = "secondaryForeground" } } },
         card{ hover = look.hover, onClick = "brightness settings",
             ui.row{ w = INNER, gap = 8,
                 look.glyph{ name = "display", w = 22, h = 16 },
-                look.text{ text = omniwm.l10n("Displays Settings…"), size = 13, grow = 1 },
+                look.text{ text = "Displays Settings…", size = 13, grow = 1 },
                 look.glyph{ name = "chevron.right", w = 10, h = 10, color = "secondaryForeground" } } } }
 end
 
@@ -157,22 +157,22 @@ local function overview(ctx)
     local network = wifi.model(ctx)
     local radio = bluetooth.state(ctx)
     local wired = network ~= nil and network.wired
-    local wireless = if not network then omniwm.l10n("Unavailable")
-        elseif wired then omniwm.l10n("Connected")
+    local wireless = if not network then "Unavailable"
+        elseif wired then "Connected"
         else network.power and network.ssid or network.connectionStatus
-    local devices = if not radio then omniwm.l10n("Unavailable")
-        elseif not radio.granted then omniwm.l10n("Allow Access")
-        elseif not radio.power then omniwm.l10n("Off")
-        elseif radio.connected > 0 then tostring(radio.connected) .. " · " .. omniwm.l10n("Connected")
-        else omniwm.l10n("On")
+    local devices = if not radio then "Unavailable"
+        elseif not radio.granted then "Allow Access"
+        elseif not radio.power then "Off"
+        elseif radio.connected > 0 then tostring(radio.connected) .. " · " .. "Connected"
+        else "On"
     local rows = { w = CONTENT, gap = 12, center = false,
         ui.row{ gap = 12,
-            connection(if wired then omniwm.l10n("Ethernet") else omniwm.l10n("Wi-Fi"), wireless,
+            connection(if wired then "Ethernet" else "Wi-Fi", wireless,
                 look.glyph{ name = if wired then "network" elseif network and network.power then "wifi" else "wifi.slash",
                     w = 16, h = 16,
                     color = if wired or network and network.connected then "accent" else "secondaryForeground" },
                 wifi.settings),
-            connection(omniwm.l10n("Bluetooth"), devices,
+            connection("Bluetooth", devices,
                 bluetooth.rune(16, if radio and radio.power then "accent" else "secondaryForeground"),
                 if radio and not radio.granted then "bluetooth authorize" else "bluetooth settings") },
         audio.level(ctx, CONTENT),
@@ -183,17 +183,17 @@ local function overview(ctx)
             ui.row{ w = INNER - 42, gap = 8,
                 look.glyph{ name = if dark then "moon.fill" else "sun.max.fill", w = 22, h = 16,
                     color = if dark then "accent" else "secondaryForeground" },
-                look.text{ text = omniwm.l10n("Dark Mode"), size = 13, grow = 1 },
-                look.text{ text = if dark then omniwm.l10n("On") else omniwm.l10n("Off"), size = 13,
+                look.text{ text = "Dark Mode", size = 13, grow = 1 },
+                look.text{ text = if dark then "On" else "Off", size = 13,
                     color = "secondaryForeground" } } },
         look.button("chevron.right", "appearance settings",
-            { w = 36, h = 36, help = omniwm.l10n("Appearance Settings…") }) }
+            { w = 36, h = 36, help = "Appearance Settings…" }) }
     local charge = battery.model(ctx)
     if charge then
         rows[#rows + 1] = card{ hover = look.hover, onClick = charge.settings,
             ui.row{ w = INNER, gap = 8,
                 look.glyph{ name = charge.symbol, w = 22, h = 16 },
-                look.text{ text = omniwm.l10n("Battery"), size = 13, grow = 1 },
+                look.text{ text = "Battery", size = 13, grow = 1 },
                 look.text{ text = charge.percent, size = 13 },
                 look.glyph{ name = "chevron.right", w = 10, h = 10, color = "secondaryForeground" } },
             look.text{ text = charge.status, size = 11, color = "secondaryForeground" } }
@@ -226,7 +226,7 @@ end
 
 function render(ctx: Context)
     local state = { symbol = "switch.2" }
-    local behaviour = { onClick = ui.popout, help = omniwm.l10n("Control Center") }
+    local behaviour = { onClick = ui.popout, help = "Control Center" }
     local button = look.controlCenterBar and look.controlCenterBar(ctx, state)
     if not button then
         local props = table.clone(behaviour)
@@ -243,7 +243,7 @@ function popout(ctx: Context)
     local current = selected(ctx)
     local tabs = { w = CONTENT, gap = 4 }
     local tabWidth = (CONTENT - tabs.gap * (#TABS - 1)) / #TABS
-    local title = omniwm.l10n("Control Center")
+    local title = "Control Center"
     for _, tab in TABS do
         local active = tab.id == current
         if active then

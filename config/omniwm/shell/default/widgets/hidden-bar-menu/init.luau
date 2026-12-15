@@ -45,14 +45,14 @@ function popout(ctx)
     local height = 16
     if not page then
         rows[#rows + 1] = look.text(paint({
-            text = omniwm.l10n("Unavailable"), size = 13, color = "secondaryForeground" }, nil, "unavailable"))
+            text = "Unavailable", size = 13, color = "secondaryForeground" }, nil, "unavailable"))
         height += CELL
     else
         if page.backID and page.backID ~= "" then
             local back = paint({ w = width - 16, h = CELL, pad = 5, gap = 6, radius = look.radius(7),
                 hover = look.hover,
                 look.glyph{ name = "chevron.left", w = 14, h = 12 },
-                look.text{ text = omniwm.l10n("Back"), size = 13, grow = 1 } }, page, "back")
+                look.text{ text = "Back", size = 13, grow = 1 } }, page, "back")
             back.onClick = "hidden-bar-menu " .. page.backID
             rows[#rows + 1] = ui.row(back)
             height += CELL
@@ -69,7 +69,7 @@ function popout(ctx)
         end
         if #page.rows == 0 then
             rows[#rows + 1] = ui.box(paint({ h = CELL, pad = 5,
-                look.text{ text = omniwm.l10n("No menu items available"), size = 13, color = "secondaryForeground" } },
+                look.text{ text = "No menu items available", size = 13, color = "secondaryForeground" } },
                 page, "empty"))
             height += CELL
         end

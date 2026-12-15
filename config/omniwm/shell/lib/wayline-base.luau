@@ -429,7 +429,7 @@ local function mediaLyrics(lyrics)
     rows[#rows + 1] = ui.box{ w = 1, h = 4 }
     return dividedCard({
         ui.row{ w = width, h = 32,
-            ui.text{ text = caps(omniwm.l10n("Lyrics")), size = 12, weight = "bold", color = "mutedForeground" } },
+            ui.text{ text = caps("Lyrics"), size = 12, weight = "bold", color = "mutedForeground" } },
         ui.column(rows) }, MEDIA_INNER, width)
 end
 
@@ -769,7 +769,7 @@ local function calendarPanel(_, m)
     local header = { w = CALENDAR_INNER, gap = 2,
         ui.symbol{ name = "calendar", size = 13, weight = "semibold", color = "accent" },
         ui.box{ w = 6, h = 1 },
-        ui.text{ text = m.month and m.month.title or omniwm.l10n("Calendar"), size = 14, weight = "bold",
+        ui.text{ text = m.month and m.month.title or "Calendar", size = 14, weight = "bold",
             color = "foreground", grow = 1 } }
     local body = { w = CALENDAR_WIDTH, pad = 16, gap = 10, center = false }
     if m.month then
@@ -784,12 +784,12 @@ local function calendarPanel(_, m)
     end
     if m.agenda and #rows == 0 then
         rows[#rows + 1] = ui.row{ w = CALENDAR_CARD, h = 40,
-            ui.text{ text = omniwm.l10n("No upcoming events"), size = 14, weight = "medium", color = "mutedForeground" } }
+            ui.text{ text = "No upcoming events", size = 14, weight = "medium", color = "mutedForeground" } }
     elseif m.action then
         rows[#rows + 1] = calendarAction(m.action.symbol, m.action.text, m.action.command,
             if m.access == "notDetermined" then "accent" else "warning")
     end
-    rows[#rows + 1] = calendarAction("arrow.up.forward.app", omniwm.l10n("Open Calendar"), m.open, "accent")
+    rows[#rows + 1] = calendarAction("arrow.up.forward.app", "Open Calendar", m.open, "accent")
     body[#body + 1] = dividedCard(rows, CALENDAR_INNER, CALENDAR_CARD)
     return frame(CALENDAR_WIDTH, 44, ui.row(header), ui.column(body))
 end
@@ -847,7 +847,7 @@ return {
             ui.text{ text = m.short, size = size * 0.4, weight = "bold", color = "accentForeground", maxWidth = size - 6 })
     end,
     inputSourcePanel = function(ctx, m)
-        return utilityPanel(ctx, m, require("./input-source"), omniwm.l10n("Input Sources"), "keyboard")
+        return utilityPanel(ctx, m, require("./input-source"), "Input Sources", "keyboard")
     end,
     launcherBar = symbolChip,
     privacyBar = function(ctx, m)
@@ -867,7 +867,7 @@ return {
     end,
     worldClockBar = worldClockBar,
     worldClockPanel = function(ctx, m)
-        return utilityPanel(ctx, m, require("./world-clock"), omniwm.l10n("World Clock"), "globe")
+        return utilityPanel(ctx, m, require("./world-clock"), "World Clock", "globe")
     end,
     wifiBar = function(ctx, state)
         return radioChip(ctx, require("./wifi"), state)
@@ -876,10 +876,10 @@ return {
         return radioChip(ctx, require("./bluetooth"), state)
     end,
     wifiPanel = function(ctx, m)
-        return utilityPanel(ctx, m, require("./wifi"), omniwm.l10n("Wi-Fi"), nil, RADIO_WIDTH)
+        return utilityPanel(ctx, m, require("./wifi"), "Wi-Fi", nil, RADIO_WIDTH)
     end,
     bluetoothPanel = function(ctx, m)
-        return utilityPanel(ctx, m, require("./bluetooth"), omniwm.l10n("Bluetooth"), nil, RADIO_WIDTH)
+        return utilityPanel(ctx, m, require("./bluetooth"), "Bluetooth", nil, RADIO_WIDTH)
     end,
     batteryBar = function(ctx, state)
         return batteryChip(ctx, state, false)
@@ -892,7 +892,7 @@ return {
         local inner = width - 32
         local header = ui.row{ w = inner, gap = 8,
             ui.symbol{ name = m and m.symbol or "battery.0percent", size = 14, weight = "semibold", color = "accent" },
-            ui.text{ text = omniwm.l10n("Battery"), size = 14, weight = "bold", color = "foreground" } }
+            ui.text{ text = "Battery", size = 14, weight = "bold", color = "foreground" } }
         local content = require("./battery").content(ctx, inner, m)
         local count = if m and #m.details > 0 then 2 else 1
         for index = 1, count do
@@ -934,7 +934,7 @@ return {
             return ui.column{ w = MEDIA_WIDTH, gap = 0, material = "clear", radius = 12, fill = "surface",
                 border = "border", borderWidth = 1, center = false,
                 ui.box{ w = MEDIA_WIDTH, pad = 16,
-                    ui.text{ text = omniwm.l10n("Nothing is playing"), color = "secondaryForeground" } } }
+                    ui.text{ text = "Nothing is playing", color = "secondaryForeground" } } }
         end
         local cover = if m.artwork then ui.image{ image = m.artwork, w = 72, h = 72, radius = 8 }
             else ui.stack{ w = 72, h = 72, radius = 8, fill = "elevatedSurface",
@@ -1009,7 +1009,7 @@ return {
     audioPanel = function(ctx, m)
         local header = { w = AUDIO_INNER, gap = 8,
             ui.symbol{ name = "speaker.wave.2.fill", size = 13, weight = "semibold", color = "accent" },
-            ui.text{ text = omniwm.l10n("Sound"), size = 14, weight = "bold", color = "foreground" },
+            ui.text{ text = "Sound", size = 14, weight = "bold", color = "foreground" },
             ui.box{ grow = 1, h = 1 } }
         if m.volume then
             header[#header + 1] = audioMute(m.muted and "speaker.slash.fill" or "speaker.wave.2.fill", m.mute, m.muted)
@@ -1023,9 +1023,9 @@ return {
                         audioWell(30, false, ui.symbol{ name = m.symbol, size = 13, weight = "semibold",
                             color = m.muted and "mutedForeground" or "secondaryForeground" }),
                         ui.column{ gap = 1, center = false,
-                            ui.text{ text = caps(omniwm.l10n("Output")), size = 12, weight = "bold",
+                            ui.text{ text = caps("Output"), size = 12, weight = "bold",
                                 color = "mutedForeground" },
-                            ui.text{ text = m.output and m.output.name or omniwm.l10n("Output"), size = 14,
+                            ui.text{ text = m.output and m.output.name or "Output", size = 14,
                                 weight = "semibold", color = "foreground", maxWidth = AUDIO_CARD - 90 } },
                         ui.box{ grow = 1, h = 1 },
                         ui.text{ text = m.percent, style = "mono", size = 14, weight = "bold",
@@ -1036,7 +1036,7 @@ return {
         else
             body[#body + 1] = audioCard({ ui.column{ w = AUDIO_CARD, gap = 8, center = false,
                 ui.box{ w = 1, h = 4 },
-                ui.text{ text = omniwm.l10n("Unavailable"), size = 13,
+                ui.text{ text = "Unavailable", size = 13,
                     color = "secondaryForeground", w = AUDIO_CARD },
                 ui.box{ w = 1, h = 4 } } })
         end
@@ -1060,7 +1060,7 @@ return {
             apps[#apps + 1] = ui.row{ w = AUDIO_CARD, h = 44, gap = 10, radius = 7, hover = HOVER,
                 onClick = m.permission,
                 audioWell(28, false, ui.symbol{ name = "lock.fill", size = 12, color = "warning" }),
-                ui.text{ text = omniwm.l10n("Allow System Audio Recording to set app volumes"), size = 12,
+                ui.text{ text = "Allow System Audio Recording to set app volumes", size = 12,
                     weight = "medium", color = "foreground", maxWidth = AUDIO_CARD - 40, lines = 2 } }
         end
         for _, app in ipairs(m.apps) do
@@ -1069,7 +1069,7 @@ return {
         if #apps > 0 then
             body[#body + 1] = ui.box{ w = 1, h = 2 }
             body[#body + 1] = ui.row{ w = AUDIO_INNER, h = 18, ui.box{ w = 2, h = 1 },
-                ui.text{ text = caps(omniwm.l10n("Applications")), size = 12, weight = "bold",
+                ui.text{ text = caps("Applications"), size = 12, weight = "bold",
                     color = "mutedForeground" } }
             body[#body + 1] = audioCard(apps)
         end
@@ -1097,9 +1097,9 @@ return {
                 ui.stack{ w = 30, h = 30, radius = 8, fill = "accent",
                     ui.symbol{ name = "applelogo", size = 16, weight = "semibold", color = "accentForeground" } },
                 ui.column{ gap = 1, center = false, grow = 1,
-                    ui.text{ text = host and host.name or omniwm.l10n("System"), size = 14, weight = "bold",
+                    ui.text{ text = host and host.name or "System", size = 14, weight = "bold",
                         color = "foreground", maxWidth = 170 },
-                    ui.text{ text = host and host.chip or omniwm.l10n("Loading…"), size = 12, weight = "medium",
+                    ui.text{ text = host and host.chip or "Loading…", size = 12, weight = "medium",
                         color = "mutedForeground", maxWidth = 170 } } }
             if host then
                 row[#row + 1] = ui.row{ h = 22, radius = 6, fill = "foreground/0.06", gap = 4,
@@ -1127,21 +1127,21 @@ return {
                     end
                 end
             else
-                graph[#graph + 1] = ui.text{ text = omniwm.l10n("Collecting data…"), size = 11,
+                graph[#graph + 1] = ui.text{ text = "Collecting data…", size = 11,
                     color = "mutedForeground" }
             end
             return statsCard(width, {
                 ui.row{ w = inner, gap = 10, statsTile("network", "blue"),
-                    ui.text{ text = omniwm.l10n("Network"), size = 13, weight = "semibold", color = "foreground" } },
+                    ui.text{ text = "Network", size = 13, weight = "semibold", color = "foreground" } },
                 ui.stack(graph),
-                statsDetail("arrow.down", "blue", omniwm.l10n("Download"), m.network.down, inner),
-                statsDetail("arrow.up", "purple", omniwm.l10n("Upload"), m.network.up, inner),
-                statsDetail("arrow.up.arrow.down", "accent", omniwm.l10n("Total"), m.network.total, inner) })
+                statsDetail("arrow.down", "blue", "Download", m.network.down, inner),
+                statsDetail("arrow.up", "purple", "Upload", m.network.up, inner),
+                statsDetail("arrow.up.arrow.down", "accent", "Total", m.network.total, inner) })
         elseif kind == "battery" then
             local battery = m.battery
             return statsCard(width, {
                 statsDetail(battery.symbol, "green",
-                    omniwm.l10n("Battery"), battery.percent, inner),
+                    "Battery", battery.percent, inner),
                 ui.progress{ w = inner, h = 5, radius = 2.5, value = battery.level, fill = "foreground/0.08",
                     color = battery.low and "warning" or "green" },
                 ui.text{ text = battery.status, size = 12, color = "secondaryForeground", maxWidth = inner } })

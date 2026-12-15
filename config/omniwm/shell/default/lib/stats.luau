@@ -3,7 +3,7 @@
 
 local look = require("./look")
 
-local stats = {}
+local stats = { interval = 2 }
 local SAMPLES = 30
 local RING = "M12 2.5 A9.5 9.5 0 1 1 12 21.5 A9.5 9.5 0 1 1 12 2.5"
 
@@ -14,8 +14,9 @@ local function history(ctx, key: string): { number }
         ctx.state.history = all
     end
     local cpu = ctx.data.cpu
-    if cpu and all.sampled ~= cpu then
-        all.sampled = cpu
+    local now = ctx.data.seconds
+    if cpu and (all.sampled == nil or now < all.sampled or now - all.sampled >= stats.interval) then
+        all.sampled = now
         for name, value in { cpu = cpu, memory = ctx.data.memory } do
             local list = all[name]
             list[#list + 1] = value
@@ -69,9 +70,9 @@ local function meter(ctx, graph: boolean, key: string, symbol: string, value: nu
         history = if graph then history(ctx, key) else nil }
 end
 
-function stats.state(ctx)
+function stats.state(ctx, sparklines: boolean?)
     local variant = (ctx.data.settings or {}).variant or "meters"
-    local graph = variant == "graph"
+    local graph = variant == "graph" and sparklines ~= false
     return { variant = variant, meters = {
         meter(ctx, graph, "cpu", "cpu", ctx.data.cpu),
         meter(ctx, graph, "memory", "memorychip", ctx.data.memory),
@@ -91,18 +92,18 @@ function stats.model(ctx)
             text = if value then ctx.format.percent(value / 100) else "—",
             history = if graph and sampled then history(ctx, key) else nil }
     end
-    usage("cpu", "cpu", omniwm.l10n("CPU"), data.cpu, true)
-    usage("memory", "memorychip", omniwm.l10n("Memory"), data.memory, true)
+    usage("cpu", "cpu", "CPU", data.cpu, true)
+    usage("memory", "memorychip", "Memory", data.memory, true)
     if data.gpu then
-        usage("gpu", "cube", omniwm.l10n("GPU"), data.gpu, false)
+        usage("gpu", "cube", "GPU", data.gpu, false)
     end
     if data.disk then
-        usage("disk", "internaldrive", omniwm.l10n("Disk"), data.disk, false)
+        usage("disk", "internaldrive", "Disk", data.disk, false)
     end
     if data.network then
-        rows[#rows + 1] = { key = "down", symbol = "arrow.down", label = omniwm.l10n("Download"),
+        rows[#rows + 1] = { key = "down", symbol = "arrow.down", label = "Download",
             text = rate(ctx, data.network.down) }
-        rows[#rows + 1] = { key = "up", symbol = "arrow.up", label = omniwm.l10n("Upload"),
+        rows[#rows + 1] = { key = "up", symbol = "arrow.up", label = "Upload",
             text = rate(ctx, data.network.up) }
     end
     return { graph = graph, rows = rows }
@@ -121,7 +122,7 @@ function stats.content(ctx, width: number?, m)
                 elseif m.graph then ui.box{ w = 80, h = 18 } else nil }
     end
     return ui.column{ w = width, gap = 12, center = false,
-        look.heading(omniwm.l10n("System")),
+        look.heading("System"),
         look.group(rows) }
 end
 

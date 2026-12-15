@@ -16,8 +16,13 @@ return presentation({
         local style = ctx.data.bar.style
         if look.pill then -- local patch: a bar look with its own pill style (Phosphor) restyles the bell too
             props[1].color = look.ink or "accent"
-            if props[2] and look.ink then props[2].color = look.ink end
-            props.gap, props.pad = 6, 9 * style.height / 40
+            local scale = style.height / 40
+            if props[2] then
+                props[2].color = look.ink or "foreground"
+                props[2].size, props[2].weight = 13 * scale, "semibold"
+                props[2].font = if look.personality == "bridge" then "Antonio" else "Monaspace Neon"
+            end
+            props.gap, props.pad = 5 * scale, 8 * scale
             look.pill(props, ctx)
             return if style.vertical then ui.column(props) else ui.row(props)
         end

@@ -9,21 +9,7 @@ local look = require("../lib/look")
 local calendar = require("../lib/calendar")
 local effects = require("../lib/effects")
 
-local STALE = 300 -- seconds without a push before falling back to OmniWM's calendar data
-
--- omniwm-calendar's events, or nil when it isn't running.
-local function meetings(ctx)
-    local raw = ctx.data.vars.meetings
-    if not raw then return nil end
-    if ctx.state.raw ~= raw then
-        ctx.state.raw, ctx.state.meetings = raw, json.decode(raw)
-    end
-    local m = ctx.state.meetings
-    if type(m) ~= "table" or type(m.events) ~= "table" or ctx.data.seconds - (m.updated or 0) > STALE then
-        return nil
-    end
-    return m.events
-end
+local meetings = require("../lib/feeds").meetings
 
 -- Same clock model as the built-in clock widget.
 local function clock(ctx)
@@ -36,7 +22,7 @@ local function clock(ctx)
         meridiem = if meridiem ~= "" then string.lower(meridiem) else nil, showDate = true, showIcon = true }
 end
 
-local MAX_TITLE = 18
+local MAX_TITLE = if look.personality == "arcade" then 12 else 18
 
 -- The next timed meeting, only once it's within the hour (keeps the bar narrow the rest of the time).
 -- omniwm-calendar's list leaves out declined meetings; OmniWM's own doesn't.
@@ -45,7 +31,7 @@ local function nextMeeting(ctx)
     if not events then
         local cal = ctx.data.calendar
         if not cal or cal.access ~= "full" then return nil end
-        events = cal.events
+        events = cal.events or {}
     end
     local now = ctx.data.seconds
     for _, event in events do
@@ -73,9 +59,9 @@ function render(ctx)
     button.onClick, button.help = ui.popout, event and event.title or "Calendar"
     -- From 5 minutes before a meeting until 5 minutes in, a rotating accent border nudges you to go.
     if event and math.abs(event.start - ctx.data.seconds) <= 300 then
-        local size = 32 * ctx.data.bar.style.height / 40
+        local size = button.h or 32 * ctx.data.bar.style.height / 40
         return ui.stack{ onClick = ui.popout, help = event.title, button,
-            effects.shader("rotating-border", { values = { math.floor(size * 0.24), 2, 90, 1 } }) }
+            effects.shader("rotating-border", { values = { button.radius or math.floor(size * 0.24), 2, 90, 1 } }) }
     end
     return button
 end
@@ -88,8 +74,8 @@ local function dayKey(seconds: number?): string
 end
 
 local function heading(ctx, key: string, seconds: number): string
-    if key == dayKey(ctx.data.seconds) then return omniwm.l10n("Today") end
-    if key == dayKey(ctx.data.seconds + 86400) then return omniwm.l10n("Tomorrow") end
+    if key == dayKey(ctx.data.seconds) then return "Today" end
+    if key == dayKey(ctx.data.seconds + 86400) then return "Tomorrow" end
     return ctx.format.date(seconds, "EEEEMMMMd") or key
 end
 
@@ -139,7 +125,7 @@ local function agenda(ctx, key: string, seconds: number)
             when = (ctx.format.date(event.start, "jmm") or "") .. " - " .. (ctx.format.date(event["end"], "jmm") or "") }
         if today and not row.past then
             local mins = math.ceil((event.start - now) / 60)
-            row.countdown = if mins <= 0 then omniwm.l10n("Now") elseif mins < 60 then omniwm.l10n("In %lld min", mins) else nil
+            row.countdown = if mins <= 0 then "Now" elseif mins < 60 then string.format("In %d min", mins) else nil
         end
         local details = {}
         if event.location then details[#details + 1] = (string.gsub(event.location, "%s*\n%s*", ", ")) end
@@ -155,7 +141,7 @@ local function agenda(ctx, key: string, seconds: number)
         rows[#rows + 1] = row
     end
     if #rows == 1 then
-        rows[#rows + 1] = { subtle = true, title = omniwm.l10n("No events") }
+        rows[#rows + 1] = { subtle = true, title = "No events" }
     end
     return rows
 end

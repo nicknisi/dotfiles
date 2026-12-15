@@ -4,6 +4,8 @@
 local look = require("../lib/look")
 local stats = require("../lib/stats")
 
+interval = stats.interval
+
 local function meter(ctx, entry, variant: string)
     local color = if entry.hot then "warning" else "accent"
     local scale = look.scale(ctx)
@@ -12,7 +14,7 @@ local function meter(ctx, entry, variant: string)
             look.text{ text = tostring(math.round(entry.value)), size = 10 * scale, weight = "medium" })
     end
     local glyph = look.barGlyph(ctx, { name = entry.symbol, size = 14 * scale })
-    if ctx.data.bar.style.vertical then
+    if ctx.select("bar", "style", "vertical") then
         return ui.column{ gap = scale, glyph, look.text{ text = tostring(entry.value), size = 10 * scale } }
     end
     local reading = look.text{ text = ctx.format.percent(entry.value / 100), size = 13 * scale,
@@ -26,10 +28,11 @@ local function meter(ctx, entry, variant: string)
 end
 
 function render(ctx)
-    local state = stats.state(ctx)
+    local vertical = ctx.select("bar", "style", "vertical")
+    local state = stats.state(ctx, look.statsBar ~= nil or not vertical)
     local button = look.statsBar and look.statsBar(ctx, state)
     if not button then
-        local props = { gap = (if ctx.data.bar.style.vertical then 6 else 12) * look.scale(ctx) }
+        local props = { gap = (if vertical then 6 else 12) * look.scale(ctx) }
         for _, entry in state.meters do
             props[#props + 1] = meter(ctx, entry, state.variant)
         end

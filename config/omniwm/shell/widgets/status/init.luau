@@ -17,7 +17,9 @@ end
 FLOAT[#FLOAT] = 0 -- pulses must end exactly at zero
 
 local function entry(ctx, part: string, help: string, children, extra)
-    local props = { key = part, gap = 4, popout = true, help = help, radius = 6, hover = "accent/0.15",
+    local scale = ctx.data.bar.style.height / 40
+    local props = { key = part, h = 22 * scale, pad = 3 * scale, gap = 3 * scale,
+        popout = true, help = help, radius = 6 * scale, hover = if INK then "#00000022" else "accent/0.15",
         onClick = function(c) c.state.part = part end }
     for _, child in children do props[#props + 1] = child end
     for key, value in extra or {} do props[key] = value end
@@ -34,8 +36,12 @@ function render(ctx)
     local net = wifi.state(ctx)
     if net then
         items[#items + 1] = entry(ctx, "wifi", net.help, {
-            if net.power then wifi.fan(net.level, glyph, INK or "accent", if INK then INK .. "55" else "accent/0.3")
-                else ui.symbol{ name = "wifi.slash", size = glyph, color = "secondaryForeground" } })
+            if net.wired then ui.symbol{ name = "network", size = glyph, color = INK or "accent" }
+            elseif net.power then wifi.fan(net.level, glyph, INK or "accent", if INK then INK .. "77" else "accent/0.3")
+            else ui.symbol{ name = "wifi.slash", size = glyph, color = INK or "secondaryForeground" } })
+    else
+        items[#items + 1] = entry(ctx, "wifi", "Wi-Fi unavailable", {
+            ui.symbol{ name = "wifi.exclamationmark", size = glyph, color = INK or "secondaryForeground" } })
     end
 
     local power = battery.state(ctx)
@@ -52,6 +58,9 @@ function render(ctx)
             children[2] = ui.text{ text = power.text, font = "Monaspace Neon", size = 13 * scale, weight = "semibold", color = hue }
         end
         items[#items + 1] = entry(ctx, "battery", power.percent, children)
+    else
+        items[#items + 1] = entry(ctx, "battery", "Battery unavailable", {
+            ui.symbol{ name = "battery.0percent", size = glyph, color = INK or "secondaryForeground" } })
     end
 
     local on, left = awake.on(ctx), awake.remaining(ctx)
@@ -65,7 +74,7 @@ function render(ctx)
     items[#items + 1] = entry(ctx, "awake", if on then "Keeping awake (right-click to stop)"
         else "Keep awake (right-click for indefinitely)", cup, { onRightClick = awake.toggle })
 
-    local pill = { gap = 4 * scale, pad = 7 * scale, h = size, radius = math.floor(size * 0.24),
+    local pill = { gap = 2 * scale, pad = 5 * scale, h = size, radius = math.floor(size * 0.24),
         fill = "elevatedSurface" }
     if look.pill then look.pill(pill, ctx) end -- a bar look can restyle the pill (Phosphor outlines it)
     for _, item in items do pill[#pill + 1] = item end

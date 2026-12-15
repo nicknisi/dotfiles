@@ -27,7 +27,7 @@ function render(ctx: Context)
     if not style.statsButton or (bar.island ~= "all" and (bar.island == "secondary") ~= secondaryHasContent(bar)) then
         return ui.row{}
     end
-    local behaviour = { onClick = ui.popout, help = omniwm.l10n("Show system stats") }
+    local behaviour = { onClick = ui.popout, help = "Show system stats" }
     local glyph = { name = "gauge.with.needle", size = look.px(ctx, "symbol") }
     local frame = look.systemStatsButton and look.systemStatsButton(ctx, glyph)
     local button
@@ -63,19 +63,19 @@ local function uptime(seconds: number): string
     local hours = (total % 86400) // 3600
     local minutes = (total % 3600) // 60
     if days > 0 then
-        return omniwm.l10n("%lldd %lldh %lldm", days, hours, minutes)
+        return string.format("%dd %dh %dm", days, hours, minutes)
     end
     if hours > 0 then
-        return omniwm.l10n("%lldh %lldm", hours, minutes)
+        return string.format("%dh %dm", hours, minutes)
     end
-    return omniwm.l10n("%lldm", minutes)
+    return string.format("%dm", minutes)
 end
 
 local function pressureName(pressure: string): string
     if pressure == "normal" then
-        return omniwm.l10n("Normal")
+        return "Normal"
     end
-    return if pressure == "warning" then omniwm.l10n("Warning") else omniwm.l10n("Critical")
+    return if pressure == "warning" then "Warning" else "Critical"
 end
 
 local function speed(ctx: Context, bytes: number?): string
@@ -85,17 +85,17 @@ end
 local function batteryStatus(ctx: Context): string
     local power = ctx.data.power
     if power and power.charged then
-        return omniwm.l10n("Fully charged")
+        return "Fully charged"
     end
     if ctx.data.charging then
-        return omniwm.l10n("Charging")
+        return "Charging"
     end
     local remaining = power and power.remaining
     if not remaining then
         return "…"
     end
-    return if remaining >= 60 then omniwm.l10n("%lldh %lldm", remaining // 60, remaining % 60)
-        else omniwm.l10n("%lldm", remaining)
+    return if remaining >= 60 then string.format("%dh %dm", remaining // 60, remaining % 60)
+        else string.format("%dm", remaining)
 end
 
 local function sparkline(values: { number }, width: number, height: number, top: number): string?
@@ -117,18 +117,18 @@ local function model(ctx: Context)
     local thermal = data.thermal
     local cpu = data.cpu and data.cpu / 100
     local gpu = data.gpu and data.gpu / 100
-    local loading = omniwm.l10n("Loading…")
+    local loading = "Loading…"
     local m = {}
-    m.cpu = { title = omniwm.l10n("CPU"), symbol = "cpu", value = cpu,
-        detail = cpu and omniwm.l10n("Total processor") or omniwm.l10n("Waiting for delta"),
+    m.cpu = { title = "CPU", symbol = "cpu", value = cpu,
+        detail = cpu and "Total processor" or "Waiting for delta",
         temperature = thermal and thermal.cpu }
-    m.gpu = { title = omniwm.l10n("GPU"), symbol = "cube", value = gpu,
+    m.gpu = { title = "GPU", symbol = "cube", value = gpu,
         detail = thermal and thermal.gpuName
-            or (gpu and omniwm.l10n("Device utilization") or omniwm.l10n("Unavailable")),
+            or (gpu and "Device utilization" or "Unavailable"),
         temperature = thermal and thermal.gpu }
-    m.memory = { title = omniwm.l10n("Memory"), symbol = "memorychip",
+    m.memory = { title = "Memory", symbol = "memorychip",
         value = data.memory and data.memory / 100, detail = loading }
-    m.disk = { title = omniwm.l10n("Disk"), symbol = "internaldrive",
+    m.disk = { title = "Disk", symbol = "internaldrive",
         value = data.disk and data.disk / 100, detail = loading }
     if system then
         local memory = system.memory
@@ -141,16 +141,15 @@ local function model(ctx: Context)
         local disk = system.disk
         m.disk.value = fraction(disk.used, disk.total)
         m.disk.detail = ctx.format.bytes(disk.used, "file") .. " / " .. ctx.format.bytes(disk.total, "file")
-            .. " · " .. omniwm.l10n("%@ free", ctx.format.bytes(rounded(math.max(disk.total - disk.used, 0)), "file"))
+            .. " · " .. ctx.format.bytes(rounded(math.max(disk.total - disk.used, 0)), "file") .. " free"
         m.host = { name = system.host.name, chip = system.host.chip, model = system.host.model, os = system.host.os,
             uptime = uptime(system.uptime) }
         m.displays = {}
         for _, display in ipairs(system.displays) do
-            m.displays[#m.displays + 1] =
-                omniwm.l10n("%@ @ %lld Hz", string.format("%d×%d", display.w, display.h), display.hz)
+            m.displays[#m.displays + 1] = string.format("%d×%d @ %d Hz", display.w, display.h, display.hz)
         end
         if #m.displays == 0 then
-            m.displays[1] = omniwm.l10n("Display data unavailable")
+            m.displays[1] = "Display data unavailable"
         end
     end
     m.metrics = { m.cpu, m.gpu, m.memory, m.disk }
@@ -196,7 +195,7 @@ end
 
 local function header(m, width: number)
     if not m.host then
-        return look.heading(omniwm.l10n("System"), width)
+        return look.heading("System", width)
     end
     return ui.row{ w = width, gap = 10,
         look.glyph{ name = "desktopcomputer", w = 24, h = 24 },
@@ -237,16 +236,16 @@ local function network(m, width: number, inner: number)
         graph[#graph + 1] = ui.path{ d = up, w = inner, h = GRAPH, border = "secondaryForeground", borderWidth = 1.5 }
         graph[#graph + 1] = ui.path{ d = down, w = inner, h = GRAPH, border = "accent", borderWidth = 1.5 }
     else
-        graph[#graph + 1] = look.text{ text = omniwm.l10n("Collecting data…"), size = 11, color = "secondaryForeground" }
+        graph[#graph + 1] = look.text{ text = "Collecting data…", size = 11, color = "secondaryForeground" }
     end
     return look.group{ w = width, gap = 8,
         ui.row{ w = inner, gap = 8,
             look.glyph{ name = "network", w = 16, h = 16, color = "secondaryForeground" },
-            look.text{ text = omniwm.l10n("Network"), size = 13, weight = "semibold", grow = 1 } },
+            look.text{ text = "Network", size = 13, weight = "semibold", grow = 1 } },
         ui.stack(graph),
-        line("arrow.down", omniwm.l10n("Download"), m.network.down, inner),
-        line("arrow.up", omniwm.l10n("Upload"), m.network.up, inner),
-        line("arrow.up.arrow.down", omniwm.l10n("Total"), m.network.total, inner) }
+        line("arrow.down", "Download", m.network.down, inner),
+        line("arrow.up", "Upload", m.network.up, inner),
+        line("arrow.up.arrow.down", "Total", m.network.total, inner) }
 end
 
 local function battery(m, width: number, inner: number)
@@ -255,7 +254,7 @@ local function battery(m, width: number, inner: number)
         ui.row{ w = inner, gap = 8,
             look.glyph{ name = level.symbol, w = 16, h = 16,
                 color = "secondaryForeground" },
-            look.text{ text = omniwm.l10n("Battery"), size = 13, grow = 1 },
+            look.text{ text = "Battery", size = 13, grow = 1 },
             look.text{ text = level.percent, size = 13, weight = "medium" } },
         ui.progress{ value = level.level, w = inner, h = 4, radius = 2, fill = TRACK,
             color = if level.low then "warning" else "accent" },
@@ -265,7 +264,7 @@ end
 local function details(m, width: number, inner: number)
     if not m.host then
         return look.group{ w = width,
-            look.text{ text = omniwm.l10n("Loading…"), size = 13, color = "secondaryForeground" } }
+            look.text{ text = "Loading…", size = 13, color = "secondaryForeground" } }
     end
     local group = { w = width, gap = 4,
         look.text{ text = m.host.model, size = 13, maxWidth = inner },

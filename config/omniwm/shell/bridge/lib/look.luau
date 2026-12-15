@@ -81,8 +81,10 @@ look.clockBar = function(ctx, m)
     local row = segment({ gap = 8 * s, pad = 12 * s }, "orange", s)
     local meeting = m.showDate and string.find(m.date, " · ", 1, true)
     row[#row + 1] = ui.text{ text = if meeting then string.upper(m.date) else "STARDATE " .. stardate(), font = FONT,
-        size = 14 * s, weight = "bold", color = INK }
-    row[#row + 1] = ui.text{ text = m.time, font = FONT, size = 14 * s, color = INK }
+        size = 14 * s, weight = "bold", color = INK, maxWidth = 156 * s }
+    row[#row + 1] = ui.box{ w = s, h = 12 * s, fill = "#00000055" }
+    row[#row + 1] = ui.text{ text = m.time, font = FONT, size = 15 * s, weight = "bold", color = INK,
+        reserve = "00:00 PM" }
     return ui.row(row)
 end
 

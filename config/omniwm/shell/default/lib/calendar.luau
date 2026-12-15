@@ -14,10 +14,10 @@ local NEXT = "calendar month next"
 local function countdown(now: number, event): string?
     local minutes = math.ceil((event.start - now) / 60)
     if minutes <= 0 then
-        return omniwm.l10n("Now")
+        return "Now"
     end
     if minutes < 60 then
-        return omniwm.l10n("In %lld min", minutes)
+        return string.format("In %d min", minutes)
     end
     return nil
 end
@@ -85,7 +85,7 @@ function calendar.model(ctx, compact: boolean?)
         for _, event in data.events do
             if event["end"] > now then
                 m.agenda[#m.agenda + 1] = { title = event.title, color = event.color, day = event.day,
-                    allDay = event.allDay, when = if event.allDay then omniwm.l10n("All day") else event.time,
+                    allDay = event.allDay, when = if event.allDay then "All day" else event.time,
                     countdown = if event.allDay then nil else countdown(now, event), open = "calendar open " .. event.id }
                 if #m.agenda >= limit then
                     break
@@ -93,10 +93,10 @@ function calendar.model(ctx, compact: boolean?)
             end
         end
     elseif data.access == "notDetermined" then
-        m.action = { symbol = "calendar.badge.plus", text = omniwm.l10n("Allow Calendar Access"),
+        m.action = { symbol = "calendar.badge.plus", text = "Allow Calendar Access",
             command = "calendar authorize" }
     else
-        m.action = { symbol = "lock.fill", text = omniwm.l10n("Open Calendar Privacy Settings"),
+        m.action = { symbol = "lock.fill", text = "Open Calendar Privacy Settings",
             command = "calendar settings" }
     end
     return m
@@ -151,7 +151,7 @@ function calendar.content(ctx, width: number?, m)
     width = width or look.width
     m = m or calendar.model(ctx)
     if not m then
-        return actions.notice(omniwm.l10n("Loading…"), width)
+        return actions.notice("Loading…", width)
     end
     local rows = { w = width, gap = 12, center = false }
     if m.month then
@@ -168,14 +168,14 @@ function calendar.content(ctx, width: number?, m)
             agenda[#agenda + 1] = agendaRow(event, width)
         end
         if #agenda == 0 then
-            agenda[#agenda + 1] = look.text{ text = omniwm.l10n("No upcoming events"), size = 13,
+            agenda[#agenda + 1] = look.text{ text = "No upcoming events", size = 13,
                 color = "secondaryForeground", maxWidth = width - 24 }
         end
         rows[#rows + 1] = look.group(agenda)
     elseif m.action then
         rows[#rows + 1] = actions.row(m.action.symbol, m.action.text, m.action.command, width, true)
     end
-    rows[#rows + 1] = actions.row("arrow.up.forward.app", omniwm.l10n("Open Calendar"), m.open, width, true)
+    rows[#rows + 1] = actions.row("arrow.up.forward.app", "Open Calendar", m.open, width, true)
     return ui.column(rows)
 end
 

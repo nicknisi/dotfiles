@@ -37,7 +37,7 @@ function inputSource.content(ctx, width: number?, m)
     width = width or inputSource.width
     m = m or inputSource.model(ctx)
     if not m then
-        return actions.notice(omniwm.l10n("Unavailable"), width)
+        return actions.notice("Unavailable", width)
     end
     local rows = { gap = 3 }
     for _, entry in m.sources do
@@ -49,11 +49,11 @@ function inputSource.content(ctx, width: number?, m)
             look.glyph{ name = "checkmark", w = 12, h = 12, color = "accent", opacity = if entry.selected then 1 else 0 } }
     end
     return ui.column{ w = width, gap = 12, center = false,
-        look.heading(omniwm.l10n("Input Sources"), width),
+        look.heading("Input Sources", width),
         look.group(rows),
         ui.row{ w = width, gap = 10, pad = 6, radius = look.radius(7), hover = look.hover, onClick = inputSource.settings,
             look.glyph{ name = "keyboard", size = 14, color = "secondaryForeground" },
-            look.text{ text = omniwm.l10n("Keyboard Settings…"), size = 13, grow = 1 },
+            look.text{ text = "Keyboard Settings…", size = 13, grow = 1 },
             look.glyph{ name = "chevron.right", size = 10, color = "secondaryForeground" } } }
 end
 

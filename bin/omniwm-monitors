@@ -16,52 +16,22 @@ workspace-bar change (the LaunchAgent from config/mise/config.toml does this);
 Stays Python 3.9 compatible for launchd's /usr/bin/python3.
 """
 
-import ctypes
 import json
 import os
-import re
 import subprocess
 import sys
 import uuid
+from difflib import unified_diff
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "config/omniwm"))
+from luau_settings import Settings
 
 CTL = "/Applications/OmniWM.app/Contents/MacOS/omniwmctl"
-SETTINGS = Path.home() / ".config/omniwm/settings.toml"
+SETTINGS = Path.home() / ".config/omniwm/settings.luau"
 WIDTH, HEIGHT, TOP_CLEARANCE, BAR_CLEARANCE = 5 / 6, 0.8, 50, 12
-
-
-class CGRect(ctypes.Structure):
-    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double), ("w", ctypes.c_double), ("h", ctypes.c_double)]
-
-
-def display_uuids():
-    """Map Cocoa-space (x, y, w, h) frames to display UUIDs via CoreGraphics."""
-    cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
-    cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
-    cs = ctypes.CDLL("/System/Library/Frameworks/ColorSync.framework/ColorSync")
-    cg.CGDisplayBounds.restype = CGRect
-    cg.CGMainDisplayID.restype = ctypes.c_uint32
-    cs.CGDisplayCreateUUIDFromDisplayID.restype = ctypes.c_void_p
-    cf.CFUUIDCreateString.restype = ctypes.c_void_p
-    cf.CFUUIDCreateString.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-    cf.CFStringGetCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]
-    cf.CFRelease.argtypes = [ctypes.c_void_p]
-
-    ids, count = (ctypes.c_uint32 * 16)(), ctypes.c_uint32()
-    cg.CGGetActiveDisplayList(16, ids, ctypes.byref(count))
-    main_h = cg.CGDisplayBounds(cg.CGMainDisplayID()).h
-    result = {}
-    for display in ids[: count.value]:
-        b = cg.CGDisplayBounds(display)
-        cfuuid = cs.CGDisplayCreateUUIDFromDisplayID(display)
-        cfstr = cf.CFUUIDCreateString(None, cfuuid)
-        buf = ctypes.create_string_buffer(64)
-        cf.CFStringGetCString(cfstr, buf, 64, 0x08000100)  # UTF-8
-        cf.CFRelease(cfstr)
-        cf.CFRelease(cfuuid)
-        # CoreGraphics is top-left origin; OmniWM reports Cocoa bottom-left.
-        result[(b.x, main_h - b.y - b.h, b.w, b.h)] = buf.value.decode()
-    return result
 
 
 def omniwm_displays():
@@ -69,92 +39,126 @@ def omniwm_displays():
     return json.loads(out.stdout)["result"]["payload"]["displays"]
 
 
-def bar_enabled():
+def bar_state(msg):
     """OmniWM display id -> whether its native workspace bar is on."""
+    monitors = msg["result"]["payload"]["monitors"]
+    if not isinstance(monitors, list) or not all(isinstance(m["enabled"], bool) for m in monitors):
+        raise ValueError("invalid workspace-bar state")
+    return {m["id"]: m["enabled"] for m in monitors}
+
+
+def bar_enabled():
     out = subprocess.run([CTL, "query", "workspace-bar", "--format", "json"], capture_output=True, text=True, check=True)
-    return {m["id"]: m["enabled"] for m in json.loads(out.stdout)["result"]["payload"]["monitors"]}
+    return bar_state(json.loads(out.stdout))
 
 
-def set_tops(text, tops):
-    """Rewrite outerGapTop in existing [[monitorGapOverrides]] for the given UUIDs."""
-    blocks = re.split(r"(?m)^(?=\[)", text)
-    for i, block in enumerate(blocks):
-        m = re.search(r'(?m)^monitorDisplayUUID = "([^"]+)"', block)
-        if block.startswith("[[monitorGapOverrides]]") and m and m.group(1) in tops:
-            blocks[i] = re.sub(r"(?m)^outerGapTop = .*$", f"outerGapTop = {tops[m.group(1)]}", block)
-    return "".join(blocks)
+def index(rows):
+    if not isinstance(rows, list):
+        raise ValueError("expected a list of monitor overrides")
+    result = {}
+    for i, row in enumerate(rows):
+        if not isinstance(row, dict) or not isinstance(row.get("monitorDisplayUUID"), str):
+            raise ValueError("invalid monitor override")
+        key = row["monitorDisplayUUID"].upper()
+        if key in result:
+            raise ValueError(f"duplicate monitor override: {key}")
+        result[key] = i
+    return result
 
 
-def covered(text, table):
-    """UUIDs that already have a [[table]] entry."""
-    uuids = set()
-    for block in re.split(r"(?m)^(?=\[)", text):
-        if block.startswith(f"[[{table}]]"):
-            uuids.update(re.findall(r'(?m)^monitorDisplayUUID = "([^"]+)"', block))
-    return uuids
+def entry(display_uuid, name, key, value):
+    fields = {"id": str(uuid.uuid4()).upper(), "monitorDisplayUUID": display_uuid,
+              "monitorName": name, key: value}
+    body = "".join(f"            {k} = {json.dumps(v, ensure_ascii=False)},\n" for k, v in fields.items())
+    return "        {\n" + body + "        },\n"
 
 
-def entry(table, display_uuid, name, key, value):
-    return (
-        f'\n[[{table}]]\nid = "{str(uuid.uuid4()).upper()}"\n'
-        f'monitorDisplayUUID = "{display_uuid}"\nmonitorName = "{name}"\n{key} = {value}\n'
-    )
+def update(text, displays, bar_on):
+    doc = Settings(text)
+    global_top = doc.data["gaps"]["outer"]["top"]
+    fits, gaps = "monitorDwindleOverrides", "monitorGapOverrides"
+    fit_index, gap_index = index(doc.data[fits]), index(doc.data[gaps])
+    additions = {fits: [], gaps: []}
+    edits = []
+    seen = set()
+    for d in displays:
+        if not d.get("uuid") or d["id"] not in bar_on:
+            print(f"skip {d['name']}: waiting for display UUID and bar state", file=sys.stderr)
+            continue
+        key = str(uuid.UUID(d["uuid"])).upper()
+        if key in seen:
+            continue
+        seen.add(key)
+        frame = d["frame"]
+        if key not in fit_index:
+            w = round(frame["width"] * WIDTH / 10) * 10
+            h = round(frame["height"] * HEIGHT / 10) * 10
+            additions[fits].append(entry(key, d["name"], "singleWindowFit", f"{w}x{h}"))
+        menu = d.get("menuBarHeight")
+        if menu is None:
+            visible = d["visibleFrame"]
+            menu = frame["y"] + frame["height"] - visible["y"] - visible["height"]
+        top = round(menu + (BAR_CLEARANCE if bar_on[d["id"]] else TOP_CLEARANCE))
+        if key not in gap_index:
+            if top != global_top:
+                additions[gaps].append(entry(key, d["name"], "outerGapTop", top))
+            continue
+        i = gap_index[key]
+        row = doc.data[gaps][i]
+        if "outerGapTop" not in row:
+            pos = doc.spans[gaps, i][0] + 1
+            edits.append((pos, pos, f"\n            outerGapTop = {top},"))
+        elif row["outerGapTop"] != top:
+            edits.append((*doc.spans[gaps, i, "outerGapTop"], str(top)))
+
+    for table, rows in additions.items():
+        if not rows:
+            continue
+        start, end = doc.spans[table,]
+        body = text[start + 1:end - 1].rstrip()
+        pos = start + 1 + len(body)
+        if body and not body.endswith(","):
+            raise ValueError(f"expected a trailing comma in {table}")
+        edits.append((pos, end - 1, "\n" + "".join(rows) + "    "))
+    for start, end, replacement in sorted(edits, reverse=True):
+        text = text[:start] + replacement + text[end:]
+    if edits:
+        Settings(text)  # Never publish a patch we can't read back.
+    return text
 
 
 def main(dry_run):
-    text = SETTINGS.read_text()
-    global_top = float(re.search(r"(?ms)^\[gaps\.outer\].*?^top = ([\d.]+)", text).group(1))
-    have_fit = covered(text, "monitorDwindleOverrides")
-    have_gap = covered(text, "monitorGapOverrides")
-    uuids = display_uuids()
-    bar_on = bar_enabled()
-
-    additions, tops = [], {}
-    for d in omniwm_displays():
-        f, v = d["frame"], d["visibleFrame"]
-        display_uuid = uuids.get((f["x"], f["y"], f["width"], f["height"]))
-        if not display_uuid:
-            print(f"skip {d['name']}: no matching CoreGraphics display", file=sys.stderr)
-            continue
-        if display_uuid not in have_fit:
-            w = round(f["width"] * WIDTH / 10) * 10
-            h = round(f["height"] * HEIGHT / 10) * 10
-            additions.append(entry("monitorDwindleOverrides", display_uuid, d["name"], "singleWindowFit", f'"{w}x{h}"'))
-        menu_bar = (f["y"] + f["height"]) - (v["y"] + v["height"])
-        clearance = BAR_CLEARANCE if bar_on.get(d["id"]) else TOP_CLEARANCE
-        top = float(round(menu_bar + clearance))
-        if display_uuid in have_gap:
-            tops[display_uuid] = top
-        elif top != global_top:
-            additions.append(entry("monitorGapOverrides", display_uuid, d["name"], "outerGapTop", top))
-
-    updated = set_tops(text, tops)
-    if updated == text and not additions:
+    path = SETTINGS.resolve(strict=True)
+    text = path.read_text()
+    updated = update(text, omniwm_displays(), bar_enabled())
+    if updated == text:
         return
     if dry_run:
-        print(f"outerGapTop: {tops}" + "".join(additions))
+        print("".join(unified_diff(text.splitlines(True), updated.splitlines(True), n=1)), end="")
         return
-    text = updated
-    # An empty `table = []` inline array can't coexist with [[table]] entries.
-    for table in ("monitorDwindleOverrides", "monitorGapOverrides"):
-        text = re.sub(rf"(?m)^{table} = \[\]\n", "", text)
-    # Write in place so the dotfiles symlink survives; OmniWM live-reloads.
-    SETTINGS.write_text(text.rstrip("\n") + "\n" + "".join(additions))
-    print(f"updated top gaps / added {len(additions)} override(s) in {SETTINGS}")
+    # Replace the resolved target, not the dotfiles symlink. Don't clobber a concurrent Settings save.
+    with NamedTemporaryFile("w", dir=path.parent, delete=False) as tmp:
+        try:
+            tmp.write(updated)
+            tmp.close()
+            if SETTINGS.resolve(strict=True) != path or path.read_text() != text:
+                raise ValueError("settings changed during display update")
+            os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+    print(f"updated monitor overrides in {SETTINGS}")
 
 
 def should_apply(line, last_bar):
     """Return (apply, next_bar_state) for an ndjson line from `omniwmctl subscribe`."""
     try:
         msg = json.loads(line)
-    except json.JSONDecodeError:
+        if msg["channel"] == "workspace-bar":
+            state = bar_state(msg)
+            return state != last_bar, state
+        return msg["channel"] == "display-changed", last_bar
+    except (KeyError, TypeError, ValueError):
         return False, last_bar
-    ch = msg.get("channel")
-    if ch == "workspace-bar":
-        monitors = msg.get("result", {}).get("payload", {}).get("monitors", [])
-        state = {m["id"]: m.get("enabled") for m in monitors if "id" in m}
-        return state != last_bar, state
-    return ch == "display-changed", last_bar
 
 
 def self_check():
@@ -182,7 +186,8 @@ def watch():
             continue
         try:
             main(False)
-        except (OSError, subprocess.SubprocessError) as err:
+        except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as err:
+            last_bar = None
             print(f"omniwm-monitors: {err}", file=sys.stderr)
     sys.exit(proc.wait())
 

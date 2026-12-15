@@ -29,10 +29,10 @@ function render(ctx: Context)
     glyph.w, glyph.h = glyph.size, glyph.size
     local symbol, name = layoutMark(ctx.data.bar)
     local mark = symbol
-        and look.barGlyph(ctx, { name = symbol, size = look.px(ctx, "symbol"), help = omniwm.l10n(name) })
+        and look.barGlyph(ctx, { name = symbol, size = look.px(ctx, "symbol"), help = name })
     local behaviour = { onClick = "shell menu", onRightClick = "shell menu",
-        help = locked and omniwm.l10n("Secure Input is on: Option shortcuts are paused")
-            or omniwm.l10n("Window manager controls") }
+        help = locked and "Secure Input is on: Option shortcuts are paused"
+            or "Window manager controls" }
     local button
     if frame then
         frame[1] = ui.symbol(glyph)

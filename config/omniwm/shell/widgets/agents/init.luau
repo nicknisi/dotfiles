@@ -7,7 +7,7 @@ interval = 5 -- short, so the "vibes" flash clears after a few seconds
 local look = require("../lib/look")
 local chip = require("../lib/chip")
 
-local STALE = 120 -- seconds without a push before the count shows "?"
+local data = require("../lib/feeds").agents
 local MAX_CREW = 8 -- bots shown in the bar; the rest become "+N"
 local MONO = "Monaspace Neon" -- bundled in shell/fonts (OmniWM only loads fonts from fonts/ folders)
 
@@ -22,14 +22,6 @@ local SHUT = "M2.1 4.5H3.4V5H2.1Z M4.6 4.5H5.9V5H4.6Z"
 local PANEL = 340
 local INNER = PANEL - 24 -- wayline's titled panel pads its body by 12
 local ROW = INNER - 24 -- look.group pads by 12
-
-local function data(ctx)
-    local raw = ctx.data.vars.agents
-    if raw and ctx.state.raw ~= raw then
-        ctx.state.raw, ctx.state.data = raw, json.decode(raw)
-    end
-    return if raw then ctx.state.data else nil
-end
 
 local function money(value: number): string
     return if value >= 10 then string.format("$%.0f", value) else string.format("$%.2f", value)
@@ -110,12 +102,11 @@ end
 
 function render(ctx)
     local d = data(ctx)
-    local fresh = d and ctx.data.seconds - d.t < STALE
     local style = ctx.data.bar.style
     local scale = style.height / 40
     local size = 32 * scale
     local button
-    if fresh and vibes(ctx, d) then
+    if d and vibes(ctx, d) then
         button = chip(ctx, ui.symbol{ name = "checkmark", size = size * 0.5, weight = "bold", color = "accentForeground",
             pulse = { key = "vibes" .. ctx.state.vibesUntil, duration = 0.5, scale = { 0.6, -0.15, 0.08, 0 } } },
             "success", if look.personality == "bridge" then "engage" elseif look.personality == "arcade" then "STAGE CLEAR"
@@ -123,10 +114,10 @@ function render(ctx)
     else
         local pill = { gap = 5 * scale, pad = 8 * scale, h = size, radius = math.floor(size * 0.24),
             fill = "elevatedSurface", hoverOpacity = 0.9,
-            border = if fresh and d.attention > 0 then "warning" else nil, borderWidth = 1.5 }
+            border = if d and d.attention > 0 then "warning" else nil, borderWidth = 1.5 }
         if look.pill then look.pill(pill, ctx) end -- a bar look can restyle the pill (Phosphor outlines it)
         local b = 15 * scale
-        if not fresh then
+        if not d then
             pill[#pill + 1] = bot({ state = "idle" }, b, 1, 0)
             pill[#pill + 1] = ui.text{ text = "?", font = MONO, size = 13 * scale, color = "mutedForeground" }
         elseif look.personality == "arcade" then
@@ -138,6 +129,9 @@ function render(ctx)
                 pill[#pill + 1] = ui.path{ w = 15 * scale, h = 11 * scale, viewBox = { 0, 0, 11, 8 }, d = INVADER,
                     fill = MOOD_COLOR[m], pulse = if m == "asleep" then nil
                         else { key = "march" .. i .. "-" .. key, duration = 30, dx = if m == "waving" then SHUFFLE else MARCH } }
+            end
+            if d.total == 0 then
+                pill[#pill + 1] = ui.text{ text = "0", font = "Press Start 2P", size = 10 * scale, color = "foreground" }
             end
             if d.spend then
                 pill[#pill + 1] = ui.text{ text = string.format("HI %d", math.floor(d.spend.today)), font = "Press Start 2P",
@@ -178,7 +172,7 @@ function render(ctx)
         button = if style.vertical then ui.column(pill) else ui.row(pill)
     end
     button.onClick = ui.popout
-    button.help = if not fresh then "omniwm-agents isn't pushing (see its LaunchAgent log)"
+    button.help = if not d then "Waiting for a fresh update from omniwm-agents"
         elseif d.attention > 0 then d.attention .. " need you" else d.total .. " agents"
     return button
 end
@@ -186,7 +180,7 @@ end
 local function line(left: string, right: string, color: string?)
     return ui.row{ w = ROW,
         look.text{ text = left, size = 12, color = color or "secondaryForeground", grow = 1, maxWidth = ROW - 90 },
-        look.text{ text = right, size = 12, weight = "medium" } }
+        look.text{ text = right, size = 12, weight = "medium", maxWidth = ROW - 80 } }
 end
 
 local function badge(a)
@@ -208,15 +202,16 @@ local function agentRow(a, index: number, key: number)
             ui.row{ gap = 6, badge(a),
                 look.text{ text = if a.label ~= "" then a.label else a.kind, size = 13, weight = "medium",
                     maxWidth = ROW - 130 } },
-            look.text{ text = meta, size = 11, color = "secondaryForeground", maxWidth = ROW - 40 } },
+            look.text{ text = meta, size = 11, color = "secondaryForeground", maxWidth = ROW - 110 } },
         look.text{ text = status, size = 11, weight = "semibold", color = MOOD_COLOR[m] } }
 end
 
 function popout(ctx)
     local d = data(ctx)
     if not d then
-        return look.panel(ctx, { look.text{ text = "No agent data yet. Is bin/omniwm-agents --watch running?",
-            size = 13, color = "secondaryForeground", maxWidth = INNER } })
+        return look.panel(ctx, { w = PANEL, look.text{ text = "The Crew", size = 14, weight = "bold" },
+            look.text{ text = "Waiting for a fresh update from omniwm-agents.", lines = 2,
+                size = 13, color = "secondaryForeground", maxWidth = INNER } })
     end
     local rows = { w = PANEL }
     local summary = d.total .. " running"
@@ -274,10 +269,5 @@ function popout(ctx)
     end
     rows[#rows + 1] = look.group(list)
 
-    local age = ctx.data.seconds - d.t
-    if age >= STALE then
-        rows[#rows + 1] = look.text{ text = string.format("Last update %d min ago", age // 60), size = 11,
-            color = "warning" }
-    end
     return look.panel(ctx, rows)
 end
