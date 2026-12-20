@@ -49,11 +49,11 @@ return require("./skin")({
     commandPaletteSearch = function(_, m, input, width)
         local row = { w = width, h = 56, gap = 10, pad = 20, legacy.blossom(18), ui.input(input) }
         if m.browseModes then
-            row[#row + 1] = legacy.button("ellipsis", "palette menu modes", { help = omniwm.l10n("Browse modes") })
+            row[#row + 1] = legacy.button("ellipsis", "palette menu modes", { help = "Browse modes" })
         end
         if m.query ~= "" then
             row[#row + 1] = legacy.button("xmark", "palette clear", { w = 22, h = 22, radius = 11,
-                help = omniwm.l10n("Clear") })
+                help = "Clear" })
         end
         return ui.row(row)
     end,

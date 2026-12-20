@@ -1,12 +1,19 @@
 {
-  "files": {
-    "README.md": "379b099bc5f22b5312f428c5e293cd9cca96e1178df8fb02e059f1515fafd55f",
-    "Wayle-LICENSE.txt": "792d2febd1f5ec2002fae8e2fdc35aade5165a50053864757ac7d4a759611f42",
-    "lib\/look.luau": "28a39ba98c996dad65009f34e89c63995bad0096f0678377cffe6bb25154556d",
-    "shell.luau": "b299d41d8137e03f549b9226761f00c2a928d33bb1d3bbe0c60d64c69dddc666",
-    "style.luau": "44f582cf40de1afadd6f3178679a63146f57f8e4e0bcbf46490bdafa073530e5",
-    "themes\/wayline.luau": "9eeec1068a7bae634ae6301a5562bfe769b6d529f0508f44857f706a472e0cc0"
+  "files" : {
+    "README.md" : "379b099bc5f22b5312f428c5e293cd9cca96e1178df8fb02e059f1515fafd55f",
+    "Wayle-LICENSE.txt" : "792d2febd1f5ec2002fae8e2fdc35aade5165a50053864757ac7d4a759611f42",
+    "lib\/look.luau" : "475ace59b8f81a571bb868eb76ed9bc8033efc31181994589203efeee5eea57c",
+    "lib\/notification-style.luau" : "bbccd82d23401e911c522feefdad59571b4a6fa0d4798e9f5227d8b41dbe0a4e",
+    "shell.luau" : "b299d41d8137e03f549b9226761f00c2a928d33bb1d3bbe0c60d64c69dddc666",
+    "style.luau" : "6f98e0de561654bdafb0af8cdcbe6e8c786fad15963a7b3aacbd5a53ef1191e7",
+    "themes\/wayline.luau" : "9eeec1068a7bae634ae6301a5562bfe769b6d529f0508f44857f706a472e0cc0"
   },
-  "source": "github:OmniNull\/OmniWM@v0.9.0",
-  "version": "2.0.0"
+  "origin" : {
+    "kind" : "style",
+    "path" : "styles\/wayline",
+    "repository" : 1079924730
+  },
+  "payload" : "0ccb0d3f40016628d137fdaccef0c9a4263e7e29d28950c45adfebb938bce98a",
+  "source" : "github:OmniNull\/OmniWM@v0.9.5",
+  "version" : "2.1.0"
 }

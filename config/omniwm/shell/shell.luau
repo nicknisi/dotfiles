@@ -1,5 +1,5 @@
 return {
-    profile = "bridge",
+    profile = "wayline",
     profiles = {
         celestial = {
             center = {

@@ -15,7 +15,6 @@ return {
         "system-stats",
     },
     workspaceBar = {
-        windowLevel = "status",
         position = "overlappingMenuBar",
         height = 40,
         fullWidth = true,

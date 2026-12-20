@@ -52,7 +52,7 @@ return require("./skin")({
     controlCenterPanel = function(_, props)
         table.insert(props, 1, ui.row{ w = props.w - 28,
             text{ text = "matrix://", size = 11, color = "secondaryForeground", grow = 1 },
-            legacy.button("xmark", ui.popout, { help = omniwm.l10n("Close") }) })
+            legacy.button("xmark", ui.popout, { help = "Close" }) })
         return legacy.panel(props)
     end,
     activeWindowBar = function(ctx, m)
@@ -96,12 +96,12 @@ return require("./skin")({
         end
         if m.query ~= "" then
             row[#row + 1] = ui.stack{ w = 24, h = 24, radius = 2, hover = legacy.hover,
-                onClick = "palette clear", help = omniwm.l10n("Clear"),
+                onClick = "palette clear", help = "Clear",
                 text{ text = "[x]", size = 12, color = "secondaryForeground" } }
         end
         if m.browseModes then
             row[#row + 1] = ui.stack{ w = 24, h = 24, radius = 2, hover = legacy.hover,
-                onClick = "palette menu modes", help = omniwm.l10n("Browse modes"),
+                onClick = "palette menu modes", help = "Browse modes",
                 text{ text = "[…]", size = 12, color = "secondaryForeground" } }
         end
         return ui.row(row)

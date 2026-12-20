@@ -204,7 +204,7 @@ local settings: OmniWMSettings = {
     appTheming = {
         custom = {},
         ghostty = {
-            enabled = false,
+            enabled = true,
         },
         kitty = {
             enabled = false,
@@ -1546,6 +1546,18 @@ local settings: OmniWMSettings = {
             monitorDisplayUUID = "21703C09-AC69-4DBE-A6F7-CFCB8E8A987B",
             monitorName = "Studio Display XDR",
             singleWindowFit = "2130x1150",
+        },
+        {
+            id = "830E933C-5548-450D-8617-395841479280",
+            monitorDisplayUUID = "6A6FF0D5-BCFA-4793-967E-662CE0EFCF05",
+            monitorName = "Studio Display (2)",
+            singleWindowFit = "2670x1440",
+        },
+        {
+            id = "5DC021FF-6F7F-4C9C-8D16-03C54908E9C5",
+            monitorDisplayUUID = "572941B4-9A19-4C2E-961F-7DE66B4EBB4B",
+            monitorName = "Studio Display (1)",
+            singleWindowFit = "2670x1440",
         },
     },
     monitorGapOverrides = {
