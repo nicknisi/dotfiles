@@ -11,3 +11,31 @@
 [dotfiles]
 "~/.config/*" = "config/*"
 "~/.??*" = "home/.??*"
+
+[bootstrap.hooks.post-dotfiles]
+run = '''
+  [ "$(uname -s)" = Darwin ] || exit 0
+  cd "{{config_root}}"
+
+  # Bridge and Wayline need a palette even before the first theme switch.
+  dir="$HOME/.config/omniwm/shell/themes"
+  current="$HOME/.local/state/theme/current/theme/omniwm.luau"
+  if [ "$HOME/.config/omniwm" -ef config/omniwm ] && [ ! -e "$dir/dotfiles.luau" ]; then
+    mkdir -p "$dir"
+    if [ -s "$current" ]; then
+      cp "$current" "$dir/dotfiles.luau"
+    else
+      palette=$(bin/theme-color -f themes/fireside/colors.toml --name fireside --stdout themes/templates/omniwm.luau.tpl)
+      printf '%s\n' "$palette" >"$dir/dotfiles.luau"
+    fi
+  fi
+
+  # Only reload a local server that started before init.lua was linked.
+  unset REX_SERVER REX_BLOCK
+  rex=$(command -v rex || echo "$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex")
+  init="$HOME/.config/rex/init.lua"
+  if [ "$init" -ef config/rex/init.lua ] && [ -x "$rex" ] &&
+     "$rex" --autostart=false keymap --json 2>/dev/null | jq -e --arg path "$init" '.config.path == $path and .config.exists == false' >/dev/null; then
+    "$rex" --autostart=false config reload
+  fi
+'''
