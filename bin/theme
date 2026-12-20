@@ -143,22 +143,32 @@ preview_bg() { # THEME N
   local img; img="$(backgrounds "$1" | sed -n "$2p")"
   [ -n "$img" ] || exit 0
   printf '\033[1m%s\033[0m\n' "$(basename "$img")"
-  # -2: the filename line, and icat can round the image up one row past --place
-  local kitten cols="${FZF_PREVIEW_COLUMNS:-80}" rows=$(( ${FZF_PREVIEW_LINES:-20} - 2 ))
-  kitten="$(command -v kitten || true)"
-  [ -x /Applications/kitty.app/Contents/MacOS/kitten ] && kitten=/Applications/kitty.app/Contents/MacOS/kitten
-  # env, not TERM_PROGRAM: inside tmux that reads "tmux", these survive
-  if [ -n "$kitten" ] && [ -n "${KITTY_WINDOW_ID:-}${GHOSTTY_RESOURCES_DIR:-}" ]; then
-    # kitty graphics with unicode placeholders, printed to stdout: fzf lays the
-    # placeholder cells out inside the preview window and clears them on exit,
-    # and icat wraps the escapes in tmux passthrough (needs allow-passthrough).
-    "$kitten" icat --clear --transfer-mode=memory --unicode-placeholder --stdin=no --scale-up \
-      --place "${cols}x${rows}@0x0" "$img" 2>/dev/null || true
-  elif command -v chafa >/dev/null 2>&1; then
-    chafa -s "${cols}x${rows}" "$img" 2>/dev/null || true
-  elif command -v img2txt >/dev/null 2>&1; then
-    img2txt -W "$cols" -H "$rows" "$img" 2>/dev/null || true
-  fi
+  command -v chafa >/dev/null 2>&1 || { echo "install chafa to preview images"; return 0; }
+  # pick_theme asked the terminal what it can draw. Inside tmux chafa wraps the
+  # image in passthrough and prints placeholder cells, which tmux moves as text.
+  # Outside, the image floats over the text, so the last one has to be deleted.
+  local pass=none
+  if [ -n "${TMUX:-}" ]; then pass=tmux
+  elif [ "${THEME_IMAGE_FORMAT:-}" = kitty ]; then printf '\033_Ga=d,q=2\033\\'; fi
+  chafa --probe off --polite on --animate off --scale max --passthrough "$pass" \
+    -f "${THEME_IMAGE_FORMAT:-symbols}" \
+    -s "${FZF_PREVIEW_COLUMNS:-80}x$(( ${FZF_PREVIEW_LINES:-20} - 1 ))" "$img" 2>/dev/null ||
+    echo "chafa cannot read this image"
+}
+
+image_format() { # -> kitty | symbols, by asking the terminal
+  # The environment can't say: Rex sets no Kitty or Ghostty variables, and a
+  # tmux session keeps those of whichever terminal started it. Run this before
+  # fzf does, or the reply arrives as keystrokes.
+  local e=$'\e' query old reply
+  query="${e}_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA${e}\\"
+  [ -n "${TMUX:-}" ] && query="${e}Ptmux;${query//$e/$e$e}${e}\\"
+  old="$(stty -g 2>/dev/null </dev/tty)" || { echo symbols; return 0; }
+  stty raw -echo min 0 time 5 </dev/tty # a read gives up after half a second
+  printf '%s' "$query" >/dev/tty
+  reply="$(head -c 12 </dev/tty)" # exactly the length of a yes
+  stty "$old" </dev/tty
+  case "$reply" in *'_Gi=31;OK'*) echo kitty ;; *) echo symbols ;; esac
 }
 
 pick_theme() {
@@ -174,6 +184,7 @@ pick_theme() {
   n="$(backgrounds "$name" | wc -l | tr -d ' ')"
   if [ "$n" -gt 1 ]; then
     # full screen: the image preview is only as big as the picker is tall
+    export THEME_IMAGE_FORMAT; THEME_IMAGE_FORMAT="$(image_format)"
     bg="$(seq 1 "$n" | fzf --prompt='wallpaper ❯ ' --reverse \
       --preview="'$DOTFILES'/bin/theme _preview-bg $name {}" \
       --preview-window='right,60%,border-left')" || exit 130

@@ -63,6 +63,7 @@ just = "latest"
 
 # no mise backend: linux-only builds, perl scripts, or source-only releases
 "brew:btop" = { version = "latest", os = "macos" }       # a top alternative (aqua:btop is linux-only)
+"brew:chafa" = { version = "latest", os = "macos" }      # wallpaper previews in `theme`
 "brew:cloc" = { version = "latest", os = "macos" }       # lines of code counter
 "brew:entr" = { version = "latest", os = "macos" }       # file watcher / command runner
 "brew:fswatch" = { version = "latest", os = "macos" }    # fs event watcher
@@ -80,6 +81,7 @@ just = "latest"
 "pacman:bluez-utils" = { version = "latest", os = "linux" }
 "pacman:brightnessctl" = { version = "latest", os = "linux" }
 "pacman:btop" = { version = "latest", os = "linux" }
+"pacman:chafa" = { version = "latest", os = "linux" } # wallpaper previews in `theme`
 "pacman:cloc" = { version = "latest", os = "linux" }
 "pacman:cliphist" = { version = "latest", os = "linux" }
 "pacman:file" = { version = "latest", os = "linux" }
