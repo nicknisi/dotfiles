@@ -16,7 +16,7 @@ codex = "latest"
 
 # npm packages
 "npm:@earendil-works/pi-coding-agent" = "latest"
-"npm:@nicknisi/secondlook" = "latest"
+"npm:@nicknisi/secondlook" = { version = "latest", allow_low_downloads = true }
 "npm:wrangler" = "latest"
 "npm:cf" = "latest"
 "npm:greptile" = "latest"
@@ -196,6 +196,8 @@ mode = "0755"
 [bootstrap.repos]
 "~/Developer/pi-extensions" = { url = "git@github.com:nicknisi/pi-extensions.git" }
 "~/Developer/ideation" = { url = "git@github.com:nicknisi/ideation.git" }
+"~/Developer/karen" = { url = "git@github.com:nicknisi/karen.git" }
+"~/Developer/personal-workos-skills" = { url = "git@github.com:nicknisi/personal-workos-skills.git" }
 "~/Developer/claude-plugins" = { url = "git@github.com:nicknisi/claude-plugins.git" }
 "~/Developer/riker" = { url = "git@github.com:workos/riker.git" }
 
