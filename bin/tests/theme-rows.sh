@@ -158,8 +158,8 @@ def check_rows(path, themes_dir, expect_current):
     return rows
 
 rows = check_rows(os.path.join(tmp, "rows.json"), os.path.join(root, "themes"), "hackerman")
-if len(rows) != 37:
-    fail(f"expected 37 packs, got {len(rows)}")
+if len(rows) != 39:
+    fail(f"expected 39 packs, got {len(rows)}")
 fake_rows = {r["name"]: r for r in check_rows(os.path.join(tmp, "fake.json"), fake, "")}
 expect = {
     "forced": ("light", "#101010", "#f0f0f0", "#3366ff"),
