@@ -85,7 +85,7 @@ current_theme() { cat "$STATE/theme.name" 2>/dev/null || echo none; }
 current_mode() { cat "$STATE/mode" 2>/dev/null || echo dark; }
 backgrounds() { # theme -> image paths, sorted
   find -L "$THEMES_DIR/$1/backgrounds" -maxdepth 1 -type f \
-    \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.webp' -o -iname '*.bmp' \) \
+    \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.webp' -o -iname '*.avif' -o -iname '*.bmp' \) \
     2>/dev/null | sort
 }
 default_background() { # theme -> saved wallpaper, falling back to its first image
@@ -917,7 +917,7 @@ thumb_for() { # image -> its cached thumbnail, else the image itself
   if [ -n "$t" ] && [ -f "$t" ]; then printf '%s' "$t"; else printf '%s' "$1"; fi
 }
 
-humanize() { # "0-winding-road.webp" -> "Winding Road", "tokyo-night" -> "Tokyo Night"
+humanize() { # "0-winding-road.avif" -> "Winding Road", "tokyo-night" -> "Tokyo Night"
   local s="${1##*/}"; s="${s%.*}"; s="${s#[0-9]*-}"
   printf '%s' "$s" | tr '_-' '  ' | awk '{ for (i = 1; i <= NF; i++) $i = toupper(substr($i, 1, 1)) substr($i, 2) } 1'
 }

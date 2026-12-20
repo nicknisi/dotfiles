@@ -180,7 +180,7 @@ if fake_rows.get("quoted", {}).get("palette", {}).get("magenta") != "#aa77cc":
 walls = json.load(open(os.path.join(tmp, "backgrounds.json")))
 bgdir = os.path.join(root, "themes", "hackerman", "backgrounds")
 want_walls = sorted(os.path.join(bgdir, f) for f in os.listdir(bgdir)
-                    if f.lower().endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")))
+                    if f.lower().endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".bmp")))
 if sorted(os.path.realpath(w.get("name", "")) for w in walls) != [os.path.realpath(w) for w in want_walls]:
     fail(f"backgrounds rows {[w.get('name') for w in walls]} != {want_walls}")
 for w in walls:

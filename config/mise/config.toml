@@ -91,6 +91,9 @@ just = "latest"
 "pacman:hyprpolkitagent" = { version = "latest", os = "linux" }
 "pacman:hyprsunset" = { version = "latest", os = "linux" }
 "pacman:imagemagick" = { version = "latest", os = "linux" }
+"pacman:kimageformats" = { version = "latest", os = "linux" } # AVIF wallpapers on the quickshell lock screen
+"pacman:libavif" = { version = "latest", os = "linux" } # kimageformats loads it for AVIF
+"pacman:libheif" = { version = "latest", os = "linux" } # imagemagick loads it for AVIF thumbnails
 "pacman:libnotify" = { version = "latest", os = "linux" }
 "pacman:luajit" = { version = "latest", os = "linux" } # launcher helpers
 "pacman:nautilus" = { version = "latest", os = "linux" }
