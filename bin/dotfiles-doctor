@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Inspect this checkout and the current login session. Never bootstrap or start apps.
+set -uo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd -P) || exit 1
+failures=0
+fail() { printf 'FAIL  %s\n' "$*"; failures=$((failures + 1)); }
+skip() { printf 'SKIP  %s\n' "$*"; }
+need() {
+  local tool
+  for tool in "$@"; do
+    command -v "$tool" >/dev/null || fail "$tool not on PATH"
+  done
+}
+link() {
+  [[ -L $2 && $2 -ef $1 ]] || fail "$2 should link to $1"
+}
+
+need mise git zsh nvim tmux node jq
+# Match the two repo-root mise.toml globs, not files inside managed directories.
+for src in "$root"/config/*; do link "$src" "$HOME/.config/${src##*/}"; done
+for src in "$root"/home/.??*; do link "$src" "$HOME/${src##*/}"; done
+
+if command -v git >/dev/null; then
+  filter=$(git -C "$root" config --get filter.pi-settings.clean)
+  [[ $filter == "jq 'del(.lastChangelogVersion, .extensionChangelogVersions)'" ]] ||
+    fail 'Pi clean filter missing or stale: run mise run bootstrap'
+fi
+if command -v jq >/dev/null && command -v node >/dev/null; then
+  "$root/bin/pi-doctor" || fail 'Pi local paths: check bootstrap.repos and post-tools'
+  if [[ -d $HOME/Developer/riker-live && ! -x $HOME/.local/bin/riker ]]; then
+    fail 'Riker live checkout exists but ~/.local/bin/riker is missing or not executable'
+  fi
+else
+  skip 'Pi paths need jq and node'
+fi
+
+platform=$(uname -s)
+case ",${MISE_ENV:-}," in *,devcontainer,*) platform=devcontainer ;; esac
+case $platform in
+  devcontainer)
+    [[ $(getent passwd "$(id -un)" | cut -d: -f7) == /usr/bin/zsh ]] || fail 'Expected /usr/bin/zsh in the devcontainer'
+    ;;
+  Darwin)
+    [[ -s $HOME/.config/omniwm/shell/themes/dotfiles.luau ]] || fail 'OmniWM palette missing or empty'
+    for name in omniwm-monitors omniwm-agents omniwm-calendar; do
+      launchctl print "gui/$(id -u)/com.nicknisi.$name" 2>/dev/null | grep 'state = running' >/dev/null ||
+        fail "LaunchAgent com.nicknisi.$name not running"
+    done
+    unset REX_SERVER REX_BLOCK
+    rex=$(command -v rex || echo "$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex")
+    init="$HOME/.config/rex/init.lua"
+    [[ -s $init ]] || fail 'Rex init.lua missing or empty'
+    if [[ -x $rex ]] && command -v jq >/dev/null && keymap=$("$rex" --autostart=false keymap --json 2>/dev/null); then
+      jq -e --arg path "$init" '.config.path == $path and .config.exists' <<<"$keymap" >/dev/null || fail 'Local Rex has not loaded init.lua'
+    else
+      skip 'Rex runtime check needs jq and a running local Rex server'
+    fi
+    ;;
+  Linux)
+    if command -v pacman >/dev/null; then
+      need Hyprland uwsm qs hypridle hyprlock
+      systemctl --user is-enabled --quiet quickshell.service || fail 'Quickshell not enabled'
+      if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+        systemctl --user is-active --quiet quickshell.service || fail 'Quickshell not running'
+      else
+        skip 'Quickshell runtime check needs a Wayland session'
+      fi
+    else
+      skip 'No pacman, skipping Arch desktop checks'
+    fi
+    ;;
+esac
+printf '%d failed checks\n' "$failures"
+[[ $failures == 0 ]]

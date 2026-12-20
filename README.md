@@ -1,6 +1,6 @@
 # Dotfiles
 
-These are my actual dotfiles, not a starter kit. The host setup assumes Apple Silicon macOS, a checkout at `~/Developer/dotfiles`, and several of my other repositories under `~/Developer`. The devcontainer runs the same bootstrap in Ubuntu so I can edit and check the portable terminal configuration without changing the host.
+These are my actual dotfiles, not a starter kit. I use them on Apple Silicon macOS and an Arch Linux desktop. The Ubuntu devcontainer checks the portable terminal setup without installing either desktop.
 
 > [!NOTE]
 > If you came here from my [vim + tmux](https://www.youtube.com/watch?v=5r6yzFEXajQ) talk, the repository at the time of that recording is [still available](https://github.com/nicknisi/dotfiles/tree/aa72bed5c4ecec540a31192581294818b69b93e2). The current setup is substantially different.
@@ -14,10 +14,10 @@ These are my actual dotfiles, not a starter kit. The host setup assumes Apple Si
 | --- | --- |
 | Machine setup | Mise bootstrap and tasks |
 | Terminal | Ghostty, with WezTerm and Kitty configs still tracked |
-| Shell and prompt | Homebrew zsh and Starship |
+| Shell and prompt | zsh and Starship |
 | Multiplexer | tmux |
 | Editor | Neovim with lazy.nvim |
-| Window management | Karabiner-Elements |
+| Window management | OmniWM on macOS, Hyprland on Arch |
 | CLI agents | Pi and Claude Code |
 | Agent orchestration | Fleet |
 | Fonts and color | Monaspace, Symbols Nerd Font, Tokyo Night |
@@ -30,11 +30,12 @@ Run this on a Mac:
 curl -fsSL https://raw.githubusercontent.com/nicknisi/dotfiles/main/install.sh | bash
 ```
 
-The installer checks for Git, clones this repository, installs Mise, and runs one full bootstrap. On a Mac without the Xcode Command Line Tools, the first run opens Apple's installer and stops. Run the command again after the tools finish installing.
+The installer checks for Git, clones this repository, installs Mise, and bootstraps the machine, then explicitly applies the dotfile links. On a Mac without the Xcode Command Line Tools, the first run opens Apple's installer and stops. Run the command again after the tools finish installing.
 
 The bootstrap expects:
 
-- Apple Silicon Homebrew paths under `/opt/homebrew`
+- on macOS, Apple Silicon Homebrew paths under `/opt/homebrew`
+- on my Arch desktop, Git and an AUR helper (`yay` or `paru`) for missing AUR packages
 - a working GitHub SSH key for the additional repositories declared in `[bootstrap.repos]`
 
 After the install, open a new login shell and configure the machine-local Git identity:
@@ -55,6 +56,10 @@ Set `NO_COLOR=1` for plain output.
 
 ### Run it by hand
 
+For an existing checkout, run `bash install.sh` with `DOTFILES_DIR` set to its absolute path. Otherwise the installer uses `~/Developer/dotfiles`. It also links an existing `~/code` or `~/Developer` to the missing name so companion checkouts resolve under `~/Developer`.
+
+These are the equivalent first-run steps for a Mac with the default checkout location:
+
 ```bash
 xcode-select --install # only when Git is missing
 
@@ -64,23 +69,34 @@ export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 MISE_GLOBAL_CONFIG_FILE=~/Developer/dotfiles/config/mise/config.toml \
   mise bootstrap --yes --skip-dirty
+mise trust ~/Developer/dotfiles
+mise -C ~/Developer/dotfiles bootstrap dotfiles apply --yes
 ```
-
-The explicit `MISE_GLOBAL_CONFIG_FILE` is only needed before bootstrap creates `~/.config/mise`.
 
 ## How bootstrap works
 
-`config/mise/config.toml` is the machine manifest. A full `mise bootstrap` does the following work:
+- [`config/mise/config.toml`](config/mise/config.toml) is the global machine configuration. It declares tools, packages, services, system files, companion repositories, the login shell, preferences and tasks. The installer points Mise here before `~/.config/mise` exists.
+- [`mise.toml`](mise.toml) at the checkout root declares the symlinks and the macOS post-link hook. Bootstrap can discover it inside a trusted checkout. From elsewhere, the global config alone doesn't include the links. That's why the installer explicitly runs the link step with `-C`.
 
-1. On macOS, runs the pre-packages hook that installs Homebrew and the tap packages mise cannot resolve.
-2. Installs the remaining OS-specific packages and macOS apps from `[bootstrap.packages]`.
-3. Clones missing repositories from `[bootstrap.repos]` without changing existing checkouts.
-4. Applies the `[dotfiles]` symlinks.
-5. Applies macOS defaults where available and sets the OS-specific login shell.
-6. Installs the runtimes and command-line tools from `[tools]`.
-7. Runs the `bootstrap` task to register the repository's Git clean filter.
+On macOS the pre-packages hook ensures Homebrew is installed. [`bootstrap-macos.sh`](config/mise/bootstrap-macos.sh) builds the calendar helper and installs OmniWM LaunchAgents. After linking, the root hook seeds a missing palette and reloads a local Rex server that started without its config.
 
-The installer points Mise at the cloned config, so the same manifest handles the first run and every later run.
+On Arch, Mise installs pacman packages, system services and root-owned files (including the tty1 login setup). [`bootstrap-arch.sh`](config/mise/bootstrap-arch.sh) handles AUR packages and user services. In the [Ubuntu devcontainer](#linux-devcontainer), use `bash install.sh`, not a bare full bootstrap: the installer skips desktop packages, system files and services.
+
+### Verify the setup
+
+Run `bin/dotfiles-doctor` from the checkout or `dotfiles-doctor` from a new login shell. It checks the links, core commands, Git clean filter, local Pi dependencies and the current platform without installing or restarting anything. Failed checks give a nonzero exit status. A stopped Rex server or an Arch session outside Wayland skips the corresponding runtime check.
+
+After changing Pi sources or bootstrap, run these offline checks from the checkout:
+
+```bash
+python3 bin/tests/pi-bootstrap.py
+bash bin/tests/install.sh
+bash bin/tests/bootstrap.sh
+bash bin/tests/dotfiles-apps.sh
+bash bin/tests/dotfiles-doctor.sh
+```
+
+The Pi test uses a temporary home, stand-ins for declared repositories and a local Git origin for Riker. It checks the actual post-tools hook and local paths, not remote access or package installation.
 
 ### Mise tasks
 
@@ -93,42 +109,13 @@ mise tasks
 | `mise run bootstrap` | Register the `pi-settings` Git clean filter |
 | `mise run install-homebrew` | Install Homebrew with the official installer if needed |
 | `mise run setup-git` | Write the machine-local Git identity |
-| `mise run update-all` | Run every scoped update task in sequence |
-| `mise run update:system` | Update Homebrew packages |
+| `mise run update:all` | Run every scoped update task in sequence |
+| `mise run update:system` | Update Homebrew or pacman/AUR packages |
 | `mise run update:tools` | Update mise-managed tools, uv tools, and Pi extensions |
 | `mise run update:plugins` | Update Neovim and zsh plugins |
-| `mise run update:dotfiles` | Fast-forward this repo when it is on `main` |
+| `mise run update:dotfiles` | Fast-forward this repo on `main`, then run `pi-doctor` |
 
-<details>
-<summary>Software managed by Mise</summary>
-
-### Runtimes
-
-- Node.js 24 and Python 3.14.7
-- pnpm, Bun, Deno, Lua, and tree-sitter
-
-### Command-line tools
-
-- 1Password CLI, Claude Code, Pi, Wrangler, Greptile, and the WorkOS CLI
-- bat, delta, eza, fd, fzf, GitHub CLI, glow, gum, jq, lazygit, ripgrep, shellcheck, Starship, StyLua, tmux, zoxide, and superfile
-- Neovim
-- `diffdad`, `fleet`, `tm`, and `sessions` from my GitHub repositories. Linux ARM skips these until their releases include ARM assets.
-
-### System packages and macOS apps
-
-- newer Bash, Git, zsh, grep, and Vim builds
-- btop, cloc, entr, fswatch, GnuPG, highlight, tree, wdiff, and wget through Homebrew or apt
-- noti, trash, Ghostty, WezTerm, Karabiner-Elements, Monaspace, and Symbols Nerd Font on macOS
-
-### Additional repositories
-
-Bootstrap clones these over SSH:
-
-- `~/Developer/pi-extensions`
-- `~/Developer/ideation`
-- `~/Developer/claude-plugins`
-
-</details>
+See [the machine manifest](config/mise/config.toml) for the current tool, package and SSH checkout lists. `mise run bootstrap` just registers the Git filter. It is not the full `mise bootstrap` command.
 
 ## Repository layout
 
@@ -145,13 +132,15 @@ Mise links directories rather than copying individual files. The two declaration
 
 ```toml
 [dotfiles]
-"~/.config/*" = "~/Developer/dotfiles/config/*"
-"~/.??*" = "~/Developer/dotfiles/home/.??*"
+"~/.config/*" = "config/*"
+"~/.??*" = "home/.??*"
 ```
 
-The fixed source path is why the repository must live at `~/Developer/dotfiles` unless you edit the manifest.
+Sources resolve relative to the declaring `mise.toml`, so the checkout can move. Declaring them in the global config instead would resolve them under `~/.config`, not the checkout.
 
 ### Manage dotfile links
+
+Run these inside the trusted checkout or use `mise -C "$DOTFILES_DIR" bootstrap dotfiles …`.
 
 ```bash
 mise bootstrap dotfiles status
@@ -278,9 +267,9 @@ Both agent configurations are tracked, but their runtime data is not.
 
 ### Pi
 
-`home/.pi/agent/settings.json` is the Pi configuration. It points at packages from `~/Developer/pi-extensions`, the Claude plugin repository, Ideation, Fleet, and several npm or Git packages. Most extension source code lives outside this repository. A fresh clone will only have the extension repositories declared in Mise; some local package paths still require their own checkouts.
+`home/.pi/agent/settings.json` mixes npm and Git packages with local sources. Bootstrap clones Karen and personal-workos-skills directly. After tools are installed, the post-tools hook creates a detached `~/Developer/riker-live` worktree from `~/Developer/riker`. Switching branches in the development checkout doesn't change the running extension. Use `riker update` to advance the live checkout.
 
-Because `~/.pi` is a directory symlink into this repository, `.gitignore` excludes auth, sessions, memory databases, relay state, subagent runs, package installs, and other runtime files. A Git clean filter strips `lastChangelogVersion` from `settings.json` before Git compares or stages it.
+Because `~/.pi` links into this repository, `.gitignore` excludes auth, sessions, caches and other runtime files. The Git clean filter strips only `lastChangelogVersion` and `extensionChangelogVersions` from settings on the way into Git. Pi keeps them locally. On an existing machine, run `mise run bootstrap` once to refresh the filter after pulling a change to it.
 
 ### Claude Code
 
@@ -318,14 +307,14 @@ Read a script before running it. Some are one-off commands and do not implement 
 Run every update in sequence with:
 
 ```bash
-mise run update-all
+mise run update:all
 ```
 
-Run one area with `mise run update:system`, `mise run update:tools`, `mise run update:plugins`, or `mise run update:dotfiles`. The wrapper stops when a task fails.
+Run one area with `mise run update:system`, `mise run update:tools`, `mise run update:plugins`, or `mise run update:dotfiles`. `bin/update-all` continues after a failed task, reports the failures and log paths, then exits nonzero if any task failed.
 
 ## Linux devcontainer
 
-The devcontainer is a disposable Ubuntu 24.04 environment that runs the real bootstrap. Docker bind-mounts this checkout at `/home/vscode/Developer/dotfiles`, so source edits persist on the Mac. Installed tools, cloned companion repositories, and editor plugins live in the container and disappear when it is replaced.
+The devcontainer is a disposable Ubuntu 24.04 environment. With `MISE_ENV=devcontainer`, the installer sets `MISE_CONFIG_DIR` so Mise loads both the machine config and the container override before linking. Docker bind-mounts this checkout at `/home/vscode/Developer/dotfiles`, so source edits persist on the Mac. Installed tools, cloned companion repositories, and editor plugins live in the container and disappear when it is replaced.
 
 ### What the files do
 
@@ -333,9 +322,9 @@ The devcontainer is a disposable Ubuntu 24.04 environment that runs the real boo
 | --- | --- |
 | `.devcontainer/devcontainer.json` | Tells a Dev Container launcher which image, mount, environment, and lifecycle commands to use |
 | `mcr.microsoft.com/devcontainers/base:ubuntu24.04` | Supplies the Ubuntu image, Git, zsh, and the non-root `vscode` user |
-| `config/mise/config.devcontainer.toml` | Overrides the macOS login-shell path with `/usr/bin/zsh` |
+| `config/mise/config.devcontainer.toml` | Overrides `/bin/zsh` with `/usr/bin/zsh` |
 | `.devcontainer/github_known_hosts` | Pins GitHub's published SSH host key |
-| `.devcontainer/smoke-test.sh` | Checks packages, tools, repositories, links, SSH, zsh, Git, Neovim, and tmux |
+| `.devcontainer/smoke-test.sh` | Runs the doctor and checks Mise status, SSH, zsh, Git, Neovim and tmux |
 
 There is no custom Dockerfile. The official base image already has the prerequisites that `install.sh` needs, and Mise owns the rest.
 

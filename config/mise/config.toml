@@ -243,106 +243,17 @@ run = """
   fi
 """
 
-# This mise build has no AUR package manager, so use the installed AUR helper
-# for Hex, the Yaru icon variants every theme pack names, and the Bibata
-# cursors bin/theme defaults to. Packaged user services only need enabling. Quickshell ships no
-# unit, so keep its generated .wants link outside the symlinked dotfiles tree.
-# On macOS LaunchAgents run bin/omniwm-monitors on every display
-# change so new monitors get OmniWM sizing/gap overrides automatically,
-# bin/omniwm-agents to feed the OmniWM bar's agents widget, and omniwm-calendar
-# (Swift, built from config/omniwm/calendar) to feed its calendar widget.
 [bootstrap.hooks.post-packages]
 run = """
-  if [ "$(uname)" = "Darwin" ]; then
-    repo="${DOTFILES_DIR:-${DOTFILES:-$HOME/Developer/dotfiles}}"
-    mkdir -p "$HOME/Library/LaunchAgents" "$HOME/.local/bin"
-    cal="$repo/config/omniwm/calendar" calbin="$HOME/.local/bin/omniwm-calendar"
-    if [ ! -x "$calbin" ] || [ "$cal/main.swift" -nt "$calbin" ] || [ "$cal/Info.plist" -nt "$calbin" ]; then
-      swiftc -O "$cal/main.swift" -o "$calbin" -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$cal/Info.plist"
-      launchctl kickstart -k "gui/$(id -u)/com.nicknisi.omniwm-calendar" 2>/dev/null || true
-    fi
-    for name in omniwm-monitors omniwm-agents omniwm-calendar; do
-    program="$repo/bin/$name"
-    [ "$name" = omniwm-calendar ] && program="$calbin"
-    label=com.nicknisi.$name
-    plist="$HOME/Library/LaunchAgents/$label.plist"
-    cat >"$plist.new" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>$label</string>
-  <key>ProgramArguments</key>
-  <array><string>$program</string><string>--watch</string></array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>ThrottleInterval</key><integer>30</integer>
-  <key>StandardErrorPath</key><string>/tmp/$label.log</string>
-</dict>
-</plist>
-EOF
-    if ! cmp -s "$plist.new" "$plist"; then
-      mv "$plist.new" "$plist"
-      launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
-      launchctl bootstrap "gui/$(id -u)" "$plist"
-    else
-      rm "$plist.new"
-    fi
-    done
-  fi
-
-  if [ "$(uname)" = "Linux" ] && command -v pacman >/dev/null 2>&1; then
-    aur_missing=""
-    for pkg in hex-bin yaru-icon-theme bibata-cursor-theme-bin; do
-      pacman -Q "$pkg" >/dev/null 2>&1 || aur_missing="$aur_missing $pkg"
-    done
-    if [ -n "$aur_missing" ]; then
-      aur_helper="$(command -v yay || command -v paru || true)"
-      [ -n "$aur_helper" ] || { echo "install yay or paru to bootstrap:$aur_missing" >&2; exit 1; }
-      # shellcheck disable=SC2086
-      "$aur_helper" -S --needed --noconfirm $aur_missing
-    fi
-  fi
-
-  if [ "$(uname)" = "Linux" ] && command -v systemctl >/dev/null 2>&1; then
-    unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-    mkdir -p "$unit_dir"
-    cat >"$unit_dir/quickshell.service" <<'EOF'
-[Unit]
-Description=Quickshell: status bar, notification daemon and OSD
-Documentation=https://quickshell.outfoxxed.me/
-PartOf=graphical-session.target
-After=graphical-session.target
-ConditionEnvironment=WAYLAND_DISPLAY
-
-[Service]
-Type=simple
-ExecStart=/usr/bin/qs
-Slice=session.slice
-Restart=on-failure
-RestartSec=1s
-
-[Install]
-WantedBy=graphical-session.target
-EOF
-    # Chromium-based apps (1Password, and Slack, Discord and Spotify if they
-    # autostart) probe org.kde.StatusNotifierWatcher once at startup and drop
-    # their tray icon for good when nobody owns it yet. Quickshell owns it
-    # once its bar is up, so autostarted 1Password waits for that first.
-    mkdir -p "$unit_dir/app-1password@autostart.service.d"
-    cat >"$unit_dir/app-1password@autostart.service.d/tray.conf" <<'EOF'
-[Unit]
-After=quickshell.service
-
-[Service]
-ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do busctl --user status org.kde.StatusNotifierWatcher >/dev/null 2>&1 && exit 0; sleep 0.2; done; exit 0'
-EOF
-    systemctl --user daemon-reload
-    systemctl --user enable quickshell.service hypridle.service hyprsunset.service \
-      hyprpolkitagent.service batsignal.service wireplumber.service \
-      pipewire.socket pipewire-pulse.socket
-  fi
-
+  repo="${DOTFILES_DIR:-${DOTFILES:-$HOME/Developer/dotfiles}}"
+  case ",${MISE_ENV:-}," in *,devcontainer,*) exit 0 ;; esac
+  case "$(uname -s)" in
+    Darwin) sh "$repo/config/mise/bootstrap-macos.sh" "$repo" ;;
+    Linux)
+      if command -v pacman >/dev/null; then
+        sh "$repo/config/mise/bootstrap-arch.sh"
+      fi ;;
+  esac
 """
 
 # Pi loads @riker from ~/Developer/riker-live (see settings.json): a detached
@@ -382,7 +293,7 @@ run = """
   repo="${DOTFILES_DIR:-${DOTFILES:-$HOME/Developer/dotfiles}}"
 
   echo "==> git filters"
-  git -C "$repo" config filter.pi-settings.clean "jq 'del(.lastChangelogVersion)'"
+  git -C "$repo" config filter.pi-settings.clean "jq 'del(.lastChangelogVersion, .extensionChangelogVersions)'"
   git -C "$repo" config filter.pi-settings.required false
 """
 

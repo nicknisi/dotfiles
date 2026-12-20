@@ -10,11 +10,13 @@ eval "$(mise activate bash)"
 [[ -S "${SSH_AUTH_SOCK:-}" ]]
 ssh-add -l >/dev/null
 
-mise bootstrap packages status --missing >/dev/null
+# The Ubuntu image supplies the prerequisites. The manifest's Linux packages are Arch-only.
+for tool in git ssh zsh sudo; do command -v "$tool" >/dev/null; done
 mise bootstrap repos status --missing >/dev/null
 mise bootstrap dotfiles status --missing >/dev/null
 mise bootstrap user status --missing >/dev/null
 [[ -z "$(mise ls --missing)" ]]
+"$(dirname "$0")/../bin/dotfiles-doctor"
 
 TERM=xterm-256color script -qec \
   "zsh -lic '[[ \$DOTFILES == \$HOME/Developer/dotfiles && \$PNPM_HOME == \$HOME/.local/share/pnpm ]]'" \

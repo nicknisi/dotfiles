@@ -116,11 +116,15 @@ fi
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 [[ "$DRY_RUN" == true ]] || command -v mise &>/dev/null || die "mise is still not on PATH"
 
-# Until bootstrap creates ~/.config/mise, point mise at the cloned config.
-# Its pre-packages hook installs Homebrew before the brew package manager runs.
+# Load the config directory so mise also reads config.devcontainer.toml before linking.
 step "Bootstrapping the machine"
-run env "MISE_GLOBAL_CONFIG_FILE=$DOTFILES/config/mise/config.toml" \
-  mise bootstrap --yes --skip-dirty
+if [[ ",${MISE_ENV:-}," == *,devcontainer,* ]]; then
+  # Linux system files, services and pacman packages belong to the Arch desktop.
+  run env "MISE_CONFIG_DIR=$DOTFILES/config/mise" mise bootstrap --yes --skip-dirty --skip packages,files,services
+else
+  run env "MISE_GLOBAL_CONFIG_FILE=$DOTFILES/config/mise/config.toml" \
+    mise bootstrap --yes --skip-dirty
+fi
 
 step "Applying dotfiles"
 # [dotfiles] lives in the repo-root mise.toml; its relative sources resolve
