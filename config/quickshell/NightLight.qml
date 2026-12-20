@@ -175,7 +175,7 @@ Singleton {
         return root.setSchedule("custom", which === "from" ? next : "", which === "to" ? next : "");
     }
 
-    // The sheet's explicit action: the one place the shell starts the daemon.
+    // Only an explicit action in the sheet or Settings starts the daemon.
     function startDaemon(): string {
         if (!root.live) return root.refusal();
         if (!starter.running) starter.running = true;

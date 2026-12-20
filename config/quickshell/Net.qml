@@ -96,6 +96,10 @@ Singleton {
         return list;
     }
 
+    // Settings, the launcher and Control Center can show Wi-Fi at the same time.
+    property int pickerCount: 0
+    onPickerCountChanged: if (device) device.scannerEnabled = pickerCount > 0
+    onDeviceChanged: if (device && pickerCount > 0) device.scannerEnabled = true
     readonly property bool scanning: root.device?.scannerEnabled ?? false
 
     // Open and Owe need no passphrase; everything else does, and Unknown is

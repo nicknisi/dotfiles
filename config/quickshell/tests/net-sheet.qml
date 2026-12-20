@@ -23,6 +23,12 @@ ShellRoot {
             onDismissed: test.dismissals++
         }
     }
+    Loader {
+        id: second
+        active: false
+        sourceComponent: WifiSheet {}
+        onLoaded: item.shown = true
+    }
     function check(condition, message) {
         if (!condition) throw new Error(message);
     }
@@ -56,8 +62,12 @@ ShellRoot {
                     test.check(rows()[0].sub === "Open" && rows()[0].action === "disconnect", "the portal gone, the row is plain again and disconnects");
                     sheet.activate(rows()[0]);
                     test.check(Networking.hotel.disconnects === 1, "and now a press disconnects");
+                    second.active = true;
                     sheet.shown = false;
-                    test.check(!Networking.wifi.scannerEnabled, "hiding stops the scanner");
+                    test.check(Networking.wifi.scannerEnabled, "a second picker still needs the scanner");
+                    second.active = false;
+                } else if (step === 3) {
+                    test.check(!Networking.wifi.scannerEnabled && Net.pickerCount === 0, "unloading the last picker stops the scanner");
                     console.log("NETWORK_SHEET_TEST_PASS");
                     Qt.quit();
                 }

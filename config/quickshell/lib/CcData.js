@@ -369,7 +369,7 @@ function appIcon(app) {
 // The default output and the default input carry their levels (a 110 px
 // slider and the value), and a press on either mutes it: AudioMenu's output
 // and input faders, which the board leaves out [GUESS, control-lock 3.7].
-function sound(src) {
+function sound(src, inSettings) {
     var s = src || {};
     var groups = [];
     var muted = s.muted === true;
@@ -377,6 +377,7 @@ function sound(src) {
     function level(row, value, isMuted, mutedIcon) {
         var v = clamp01(value);
         row.slider = v;
+        row.muted = isMuted;
         row.trail = String(Math.round(v * 100));
         if (isMuted) {
             row.sub = "Muted";
@@ -410,6 +411,7 @@ function sound(src) {
         status: text(s.sink) || "No output",
         // [GUESS] control-lock 3.4: the header switch is output sound on
         // (mute inverted).
+        hasSwitch: !inSettings,
         switchOn: !muted && sinks.length > 0,
         switchEnabled: sinks.length > 0,
         groups: groups,
@@ -596,7 +598,7 @@ var ISLAND_FORMS = [
     { key: "float", title: "Float", sub: "8 below the top edge" },
     { key: "notch", title: "Notch", sub: "Flush with the top edge" }
 ];
-function display(src) {
+function display(src, hardwareOnly) {
     var s = src || {};
     var light = s.brightness || {};
     var groups = [];
@@ -604,6 +606,29 @@ function display(src) {
         var v = clamp01(light.value);
         groups.push({ label: "Brightness", rows: [{ key: "brightness", title: "Built-in", icon: "sun", slider: v, trail: String(Math.round(v * 100)), action: "" }] });
     }
+    if (!hardwareOnly) displayAppearance(groups, s);
+    var modes = (s.modes || []).map(function (m) {
+        return { key: text(m.mode), title: text(m.label) || text(m.mode), icon: "monitor", on: m.current === true, action: "mode" };
+    });
+    var scales = (s.scales || []).map(function (m) {
+        return { key: String(m.value), title: text(m.label) || scaleText(m.value), icon: "sliders", on: m.current === true, action: "scale" };
+    });
+    if (text(s.error) !== "") groups.push({ label: "", rows: [{ key: "error", title: "Display", sub: text(s.error), icon: "monitor", bad: true, inert: true }] });
+    if (modes.length) groups.push({ label: "Mode", rows: modes });
+    if (scales.length) groups.push({ label: "Scale", rows: scales });
+    if (!groups.length) groups.push({ label: "", rows: [note("none", "No display controls available")] });
+    var cur = s.current || {};
+    var res = num(cur.width, 0) > 0 ? cur.width + "×" + cur.height : "";
+    var hz = num(cur.hz, 0) > 0 ? Math.round(cur.hz) + " Hz" : "";
+    return sheet({
+        status: [res, hz, scaleText(cur.scale)].filter(function (x) { return x !== ""; }).join(" · "),
+        hasSwitch: false,
+        groups: groups,
+        footer: ""
+    });
+}
+
+function displayAppearance(groups, s) {
     groups.push({ label: "Bar", rows: BAR_MODES.map(function (m) {
         return { key: m.key, title: m.title, sub: m.sub, icon: m.key === "island" ? "sparkle" : "window", on: s.barMode === m.key, action: "bar" };
     }) });
@@ -625,24 +650,6 @@ function display(src) {
             { key: "square", title: "Square", sub: "The panel's own corners", icon: "monitor", on: !rounded, action: "corners" }
         ] });
     }
-    var modes = (s.modes || []).map(function (m) {
-        return { key: text(m.mode), title: text(m.label) || text(m.mode), icon: "monitor", on: m.current === true, action: "mode" };
-    });
-    var scales = (s.scales || []).map(function (m) {
-        return { key: String(m.value), title: text(m.label) || scaleText(m.value), icon: "sliders", on: m.current === true, action: "scale" };
-    });
-    if (text(s.error) !== "") groups.push({ label: "", rows: [{ key: "error", title: "Display", sub: text(s.error), icon: "monitor", bad: true, inert: true }] });
-    if (modes.length) groups.push({ label: "Mode", rows: modes });
-    if (scales.length) groups.push({ label: "Scale", rows: scales });
-    var cur = s.current || {};
-    var res = num(cur.width, 0) > 0 ? cur.width + "×" + cur.height : "";
-    var hz = num(cur.hz, 0) > 0 ? Math.round(cur.hz) + " Hz" : "";
-    return sheet({
-        status: [res, hz, scaleText(cur.scale)].filter(function (x) { return x !== ""; }).join(" · "),
-        hasSwitch: false,
-        groups: groups,
-        footer: ""
-    });
 }
 
 // src: { active, selected, status, options: [{ minutes, label }] }

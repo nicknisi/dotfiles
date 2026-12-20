@@ -155,6 +155,11 @@ ShellRoot {
         paletteHost: launcher
     }
 
+    // Not a child of either per-screen loader: changing modes must leave it open.
+    SettingsWindow {
+        shellServices: services
+    }
+
     // Global rather than per-monitor: one D-Bus notification server for the
     // session (NotificationServer.qml), whatever the bar mode. The island
     // shows its banners; the classic modes show the same banner on cards of

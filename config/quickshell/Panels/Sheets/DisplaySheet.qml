@@ -48,14 +48,21 @@ SheetFrame {
         })
 
     objectName: "ccSheet-display"
-    title: "Display"
+    title: inSettings && output ? "Display · " + output : "Display"
     // The corners are a preference, not a service: a fixture without them
     // shows the live ones.
-    sheetData: CcData.display(sheet.fixture ? Object.assign({ corners: sheet.live.corners }, sheet.fixture) : sheet.live)
+    sheetData: CcData.display(sheet.fixture ? Object.assign({ corners: sheet.live.corners }, sheet.fixture) : sheet.live, inSettings)
 
     onShownChanged: {
         sheet.error = "";
         if (sheet.shown) sheet.refresh();
+    }
+    // A Settings window can move to another output while this page stays open.
+    onOutputChanged: {
+        if (!sheet.shown) return;
+        sheet.display = {};
+        sheet.error = "";
+        sheet.refresh();
     }
     function refresh(): void {
         if (sheet.dry || !sheet.shown || query.running || sheet.output === "") return;
@@ -112,6 +119,10 @@ SheetFrame {
         stderr: StdioCollector { id: queryErr }
         onExited: code => {
             if (!sheet.shown) return;
+            if (query.command[2] !== sheet.output) {
+                sheet.refresh();
+                return;
+            }
             if (code !== 0) {
                 sheet.error = queryErr.text.trim() || "Could not read display modes";
                 return;
@@ -127,8 +138,17 @@ SheetFrame {
         id: action
         stderr: StdioCollector { id: actionErr }
         onExited: code => {
-            if (code !== 0) sheet.error = actionErr.text.trim() || "Display change failed";
-            refreshLater.restart();
+            if (code === 0) VisorSettings.displayChanged(action.command[2]);
+            else {
+                sheet.error = actionErr.text.trim() || "Display change failed";
+                refreshLater.restart();
+            }
+        }
+    }
+    Connections {
+        target: VisorSettings
+        function onDisplayChanged(output) {
+            if (sheet.shown && sheet.output === output) refreshLater.restart();
         }
     }
     Timer {

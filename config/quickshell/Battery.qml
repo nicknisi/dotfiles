@@ -18,7 +18,8 @@ Singleton {
     readonly property string statusText: charging ? "Charging" : pluggedIn ? "Plugged in" : "Battery"
     property var care: ({ supported: false, target: 0, recovery: false })
     property string error: ""
-    property bool controlsVisible: false
+    property int controlCount: 0
+    readonly property bool controlsVisible: controlCount > 0
     readonly property bool busy: action.running
     readonly property string helper: decodeURIComponent(Qt.resolvedUrl("battery-top-up.py").toString().replace(/^file:\/\//, ""))
 

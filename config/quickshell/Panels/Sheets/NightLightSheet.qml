@@ -12,8 +12,7 @@ import "../../lib/NightLight.js" as Rules
 // 6000 K on 100 (NightLight applies it once a drag settles). Schedule: Off,
 // or Custom times with From and To on 30-minute steppers (Left and Right on
 // the row). While hyprsunset is not running, "Start hyprsunset" runs
-// `systemctl --user start hyprsunset.service`, the one place the shell
-// starts it.
+// `systemctl --user start hyprsunset.service`, as in Settings.
 //
 // A fixture's `sheets.nightlight` stands in, and then, as under
 // Fixture.dryRun, nothing changes.

@@ -216,4 +216,16 @@ BarMenu {
         selected: false
         onClicked: menu.navigate("theme")
     }
+
+    Choice {
+        objectName: "appearanceSettings"
+        text: "System Settings"
+        iconName: "settings"
+        caption: "All bar, display and session preferences"
+        chevron: true
+        onClicked: {
+            menu.dismissed();
+            VisorSettings.open();
+        }
+    }
 }

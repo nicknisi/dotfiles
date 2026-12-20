@@ -1,4 +1,4 @@
-// Prefs' island keys and the Fixture singleton. services.sh runs this four
+// Prefs' choices and the Fixture singleton. services.sh runs this several
 // times in one isolated XDG_STATE_HOME, with SERVICES_TEST_PHASE naming the step.
 import Quickshell
 import QtQuick
@@ -57,6 +57,33 @@ ShellRoot {
         test.check(Prefs.nightLightManual && Prefs.nightLightOverride === "on" && Prefs.nightLightUntil === 1794700000000, "the manual state and an override");
     }
 
+    // Only Prefs is loaded here, never the real polkit or night light services.
+    function settings() {
+        Prefs.setBarMode("pill");
+        Prefs.setEdge("right");
+        Prefs.setBarMode("island");
+        Prefs.setIslandForm("notch");
+        Prefs.setLook("arcade");
+        if (!Prefs.translucent) Prefs.toggleTranslucent();
+        Prefs.setScreenCornerRadius(27);
+        Prefs.setScreenCorners(false);
+        Prefs.setMotion("slow");
+        Prefs.setReducedMotion(true);
+        Prefs.setDnd(true);
+        Prefs.setPolkitAgent(true);
+        Prefs.setNightLight({ temperature: 3200, schedule: "custom", from: "21:15", to: "06:45", manual: true, override: "off", until: 1893463200000 });
+    }
+
+    function restored() {
+        test.check(Prefs.barMode === "island" && Prefs.edge === "top" && Prefs.storedEdge === "right", "island remembers right after restart");
+        test.check(Prefs.islandForm === "notch" && Prefs.look === "arcade" && Prefs.translucent, "saved appearance");
+        test.check(!Prefs.screenCorners && Prefs.screenCornerRadius === 27, "square retains radius");
+        test.check(Prefs.motion === "slow" && Prefs.reducedMotion && Prefs.dnd && Prefs.polkitAgent, "motion and session choices");
+        test.check(Prefs.nightLightTemperature === 3200 && Prefs.nightLightSchedule === "custom" && Prefs.nightLightFrom === "21:15" && Prefs.nightLightTo === "06:45", "saved warmth and times");
+        test.check(Prefs.nightLightManual && Prefs.nightLightOverride === "off" && Prefs.nightLightUntil === 1893463200000, "manual and pending override are distinct");
+        Prefs.setBarMode("pill");
+    }
+
     function stale() {
         // services.sh replaced look/motion/islandForm with junk and kept the rest.
         test.check(Prefs.islandForm === "float" && Prefs.look === "crew" && Prefs.motion === "spring", "junk in the file reads as the defaults");
@@ -103,22 +130,20 @@ ShellRoot {
     }
 
     Timer {
-        // Prefs loads its file asynchronously, and a restart with a saved file
-        // can take over half a second. The stale step polls until the saved
-        // booleans arrive (3 s at most) before it checks anything.
+        // Wait for the file itself, not a particular non-default value.
         interval: 100
         running: true
         repeat: true
         property int tries: 0
         onTriggered: {
-            // The conversions wait for their file the same way: the seeded
-            // barMode differs from the pill default once it has loaded.
-            const loads = { stale: () => Prefs.dnd, legacy: () => Prefs.barMode !== "pill", kept: () => Prefs.barMode !== "pill", legacyside: () => Prefs.barMode !== "pill" };
-            if (loads[test.phase] && !loads[test.phase]() && ++tries < 30) return;
-            if (!loads[test.phase] && ++tries < 3) return;
+            if (!Prefs.loaded && ++tries < 30) return;
             stop();
             try {
+                test.check(Prefs.loaded, "Prefs settled before checking " + test.phase);
                 if (test.phase === "first") test.first();
+                else if (test.phase === "settings") test.settings();
+                else if (test.phase === "restored") test.restored();
+                else if (test.phase === "returned") test.check(Prefs.barMode === "pill" && Prefs.edge === "right" && Prefs.look === "arcade" && Prefs.islandForm === "notch", "Pill on the right after a second restart");
                 else if (test.phase === "stale") test.stale();
                 else if (test.phase === "legacy") test.legacy();
                 else if (test.phase === "kept") test.kept();

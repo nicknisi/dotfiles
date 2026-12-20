@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import qs
 import qs.Kit
 
@@ -23,7 +24,7 @@ import qs.Kit
 // `fillLow` on hover; the icon `accent` when on, `inkDim` when dim; title 13,
 // sub 11 `inkDim` (in `bad` for an error row; for a `wrap` row up to
 // `lines` lines, four when it names none, else one); an optional 110 x 6
-// slider;
+// slider. In Settings, muted rows also get a separate mute button;
 // the trail (Monaspace 11 `inkDim`, at least 18 wide). A `stepper` row puts
 // a minus and a plus (26 square, radius 8, the trash button's look, `minus`
 // and `plus` 14 `inkDim`) either side of its trail: stepped(row, -1 | 1). A
@@ -67,6 +68,8 @@ FocusScope {
     id: frame
 
     property bool shown: false
+    property bool inSettings: false
+    property bool showBack: !inSettings
     property var monitor: null
     property string title: ""
     property string switchLabel: title
@@ -114,7 +117,7 @@ FocusScope {
     readonly property bool hasFooter: (sheetData?.footer ?? "") !== ""
 
     implicitWidth: 728
-    implicitHeight: 36 + 14 + groups.implicitHeight + (hasFooter ? 14 + 38 : 0)
+    implicitHeight: header.height + 14 + groups.implicitHeight + (hasFooter ? 14 + 38 : 0)
 
     Accessible.role: Accessible.Pane
     Accessible.name: title
@@ -217,10 +220,11 @@ FocusScope {
     Item {
         id: header
         width: parent.width
-        height: 36
+        height: frame.inSettings && !frame.showBack ? 28 : 36
 
         Rectangle {
             id: backButton
+            visible: frame.showBack
             anchors.verticalCenter: parent.verticalCenter
             width: 32
             height: 32
@@ -228,7 +232,7 @@ FocusScope {
             color: backArea.containsMouse ? Tokens.fillHigh : Tokens.fillLow
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
-            Accessible.name: "Back to the control center"
+            Accessible.name: frame.inSettings ? "Back" : "Back to the control center"
             Accessible.onPressAction: frame.goBack()
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -253,7 +257,7 @@ FocusScope {
         }
         Text {
             id: titleText
-            x: backButton.width + 8
+            x: backButton.visible ? backButton.width + 8 : 0
             anchors.verticalCenter: parent.verticalCenter
             width: statusText.x - 8 - x
             text: frame.title
@@ -261,8 +265,8 @@ FocusScope {
             elide: Text.ElideRight
             textFormat: Text.PlainText
             font.family: "Adwaita Sans"
-            font.pixelSize: 15
-            font.weight: Font.Medium
+            font.pixelSize: frame.inSettings ? 19 : 15
+            font.weight: frame.inSettings ? Font.DemiBold : Font.Medium
         }
         Text {
             id: statusText
@@ -301,6 +305,11 @@ FocusScope {
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
         clip: contentHeight > height
+        Controls.ScrollBar.vertical: Controls.ScrollBar {
+            parent: frame
+            anchors { left: body.right; top: body.top; bottom: body.bottom }
+            policy: frame.inSettings && body.interactive ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+        }
 
         function ensureVisible(item) {
             const p = item.mapToItem(groups, 0, 0);
@@ -561,8 +570,9 @@ FocusScope {
                     objectName: "sheetRowSlider"
                     anchors.verticalCenter: parent.verticalCenter
                     visible: typeof rowItem.row.slider === "number"
-                    width: 110
+                    width: frame.inSettings ? Math.round(frame.width * 0.29) : 110
                     height: 24
+                    onActiveFocusChanged: if (activeFocus) body.ensureVisible(rowItem)
                     value: typeof rowItem.row.slider === "number" ? rowItem.row.slider : 0
                     stepSize: rowItem.row.step > 0 ? rowItem.row.step : 0.05
                     label: rowItem.row.title ?? ""
@@ -610,6 +620,21 @@ FocusScope {
                     font.family: "Monaspace Argon"
                     font.pixelSize: 11
                 }
+                Loader {
+                    anchors.verticalCenter: parent.verticalCenter
+                    active: frame.inSettings && typeof rowItem.row.muted === "boolean"
+                    visible: active
+                    sourceComponent: PillButton {
+                        objectName: "mute-" + rowItem.row.key
+                        text: rowItem.row.muted ? "Unmute" : "Mute"
+                        Accessible.name: text + " " + rowItem.row.title
+                        size: 26
+                        width: 68
+                        tone: "quiet"
+                        onActiveFocusChanged: if (activeFocus) body.ensureVisible(rowItem)
+                        onClicked: frame.press(rowItem.row)
+                    }
+                }
                 StepButton {
                     objectName: "sheetStepUp"
                     row: rowItem.row
@@ -629,7 +654,12 @@ FocusScope {
         }
         onExpandedChanged: {
             rowField.text = "";
-            if (expanded) Qt.callLater(() => rowField.forceActiveFocus());
+            if (expanded) Qt.callLater(rowItem.focusField);
+        }
+        function focusField() {
+            if (!expanded) return;
+            body.ensureVisible(rowItem);
+            rowField.forceActiveFocus();
         }
         Rectangle {
             visible: rowItem.expanded

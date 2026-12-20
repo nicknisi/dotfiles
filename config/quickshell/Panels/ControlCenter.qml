@@ -612,6 +612,12 @@ FocusScope {
                     }
                 }
                 FooterButton {
+                    objectName: "ccSettings"
+                    iconName: "settings"
+                    label: "System Settings"
+                    onActivated: cc.action("settings", null)
+                }
+                FooterButton {
                     id: lockButton
                     objectName: "ccLock"
                     iconName: "lock"

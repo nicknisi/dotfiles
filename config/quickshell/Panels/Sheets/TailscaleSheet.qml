@@ -68,6 +68,7 @@ SheetFrame {
     readonly property var model: CcData.tailscale(sheet.source, (Number(sheet.fixture?.now) || sheet.now.getTime()), sheet.page)
 
     objectName: "ccSheet-tailscale"
+    showBack: !inSettings || sheet.page !== ""
     title: sheet.page === "exits" ? "Exit node" : sheet.page === "send" ? "Send with Taildrop" : "Tailscale"
     sheetData: sheet.model
     backHandler: function () {

@@ -83,6 +83,23 @@ if (d.get("barMode"), d.get("edge"), d.get("layout")) != ("rail", "top", 1):
 json.dump({"barMode": "full", "edge": "right"}, open(sys.argv[1], "w"))
 PY
 run legacyside
+
+# One batch, two clean restarts, no edits to capsule.json between them.
+run settings
+python3 -I - "$store" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+want = dict(barMode="island", edge="right", translucent=True, islandForm="notch", look="arcade",
+            motion="slow", reducedMotion=True, screenCorners=False, screenCornerRadius=27,
+            dnd=True, polkitAgent=True, nightLightTemperature=3200, nightLightSchedule="custom",
+            nightLightFrom="21:15", nightLightTo="06:45", nightLightOn=True,
+            nightLightOverride="off", nightLightUntil=1893463200000)
+bad = {k: d.get(k) for k, v in want.items() if d.get(k) != v}
+if bad:
+    sys.exit(f"SERVICES_TEST_FAIL: Settings round trip wrote {bad}")
+PY
+run restored
+run returned
 run fixture SHELL_SANDBOX=1
 run inert
 echo SERVICES_SH_PASS

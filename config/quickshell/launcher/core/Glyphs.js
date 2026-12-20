@@ -23,7 +23,7 @@ var SYSTEM = {
   "action-screenshot-region": "crop", "action-screenshot-window": "window", "action-screenshot-screen": "monitor",
   "wallpaper-next": "image", "wallpaper-picker": "image",
   // Open Control center (the voice board's row, `sliders`).
-  "control-center": "sliders"
+  "control-center": "sliders", "visor-settings": "settings"
 }
 
 function forRow(row) {

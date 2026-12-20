@@ -68,9 +68,9 @@ SheetFrame {
     }
 
     objectName: "ccSheet-sound"
-    title: "Sound"
+    title: inSettings ? "Sound & mic" : "Sound"
     switchLabel: "Sound on"
-    sheetData: CcData.sound(sheet.fixture ?? sheet.live)
+    sheetData: CcData.sound(sheet.fixture ?? sheet.live, inSettings)
 
     function node(list, key) {
         return list.find(n => String(n.id) === key) ?? null;

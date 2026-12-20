@@ -827,6 +827,188 @@ ShellRoot {
         }
     }
 
+    // Run after the other checks that change the shared preferences.
+    SettingsWindow { id: settings; shellServices: null }
+    Timer {
+        id: settingsCheck
+        interval: 120
+        repeat: true
+        running: m9Check.finished && !finished
+        property bool finished: false
+        property int step: 0
+        property var original: null
+
+        function control(name) {
+            const item = test.child(settings.contentItem, name);
+            test.check(!!item, "Settings has " + name);
+            return item;
+        }
+        function pick(name) {
+            const button = control(name);
+            test.check(button.visible && button.enabled, name + " is available");
+            button.clicked();
+        }
+        function device(title, id) {
+            pick("settingsPage-" + settings.pages.findIndex(p => p.title === title));
+            const sheet = control("ccSheet-" + id);
+            test.check(sheet.inSettings && sheet.shown && !sheet.backButton.visible
+                && sheet.width > 0 && sheet.height > 0, title + " in Settings, no Control Center back button");
+            return sheet;
+        }
+        function layouts() {
+            // Choosing a mode with an incompatible saved edge is NOT a move.
+            const edges = ["top", "bottom", "left", "right"];
+            const shown = { pill: edges, full: ["top", "bottom", "top", "top"],
+                rail: ["left", "left", "left", "right"], island: ["top", "top", "top", "top"] };
+            const moved = ["full", "full", "rail", "rail"];
+            const system = Qt.createComponent(Qt.resolvedUrl("launcher/providers/System.qml")).createObject(settings.contentItem, { host: null });
+            for (const mode of Prefs.barModes) {
+                for (const [i, edge] of edges.entries()) {
+                    pick("mode-pill");
+                    pick("edge-" + edge);
+                    pick("mode-" + mode);
+                    const actual = shown[mode][i];
+                    test.check(Prefs.barMode === mode && Prefs.storedEdge === edge && Prefs.edge === actual
+                        && Prefs.vertical === ["left", "right"].includes(actual), "Settings saved edge: " + mode + "/" + edge);
+                    test.check(control("mode-" + mode).current && control("edge-" + (mode === "island" ? edge : actual)).current,
+                        "Settings shows the selected mode and relevant edge: " + mode + "/" + edge);
+                    pick("edge-" + edge);
+                    const next = mode === "full" || mode === "rail" ? moved[i] : mode;
+                    test.check(Prefs.barMode === next && control("mode-" + next).current && Prefs.storedEdge === edge
+                        && Prefs.edge === (mode === "island" ? "top" : edge), "Settings explicit move: " + mode + "/" + edge);
+                }
+                const row = system.catalog({ settings: {} }).find(r => r.id === "visor-settings");
+                test.check(row?.title === "System Settings" && row.title === settings.title && system.activate(row).type === "close", "launcher opens Settings from " + mode);
+            }
+            system.destroy();
+        }
+        onTriggered: {
+            try {
+                if (step === 0) {
+                    test.check(!settings.visible && m4Host.open("cc") === "ok", "Settings starts closed");
+                    test.child(m4Host.ccLayer.content, "ccSettings").activated();
+                    test.check(m4Bar.openMenu === "", "the classic gear dismisses the popup");
+                } else if (step === 1) {
+                    test.check(settings.visible, "the classic gear opened Settings");
+                    pick("closeSettings");
+                    test.check(!settings.visible && m4Host.open("appearance") === "ok", "close hides just Settings");
+                    test.child(m4Host.pageLayer, "appearanceSettings").clicked();
+                } else if (step === 2) {
+                    test.check(settings.visible && m4Bar.openMenu === "", "Appearance opens Settings");
+                    // Exercise compositor close, not just the title bar button.
+                    settings.contentItem.Window.window.close();
+                    test.check(!settings.visible, "compositor close hides Settings");
+                    Prefs.setBarMode("island");
+                    test.check(m6View.open("cc") === "ok", "open the island Control Center");
+                    test.child(m6View.ccPanel.content, "ccSettings").activated();
+                } else if (step === 3) {
+                    test.check(settings.visible && !m6View.panelOpen, "the island gear opens Settings and lets go");
+                    original = settings.contentItem.Window.window;
+                    layouts();
+                    pick("mode-pill");
+                    test.check(Prefs.edge === "right", "right-edge Pill");
+                    pick("mode-island");
+                    pick("form-notch");
+                    pick("look-arcade");
+                } else if (step === 4) {
+                    test.check(settings.visible && settings.page === 0 && settings.contentItem.Window.window === original
+                        && settings.width === 804 && settings.height === 520, "same window, size and page after mode changes and repeated opens");
+                    test.check(m9View.body.notch && Look.current === "arcade" && Theme.barExtent === 40 && Prefs.storedEdge === "right", "notched Arcade island");
+                    pick("mode-pill");
+                } else if (step === 5) {
+                    test.check(settings.visible && settings.contentItem.Window.window === original && Prefs.edge === "right"
+                        && control("edge-right").current && control("form-notch").current && control("look-arcade").current, "back to Pill without losing Settings or island choices");
+                    Look.set("crew");
+                    Prefs.setIslandForm("float");
+                    Prefs.setEdge("left");
+                    test.check(control("look-crew").current && control("form-float").current && control("edge-left").current, "external updates reach Settings");
+                    control("translucent").toggled(true);
+                    test.check(Prefs.translucent, "transparency switch");
+                    Prefs.toggleTranslucent();
+                    test.check(!control("translucent").checked, "bar double-click path updates the switch");
+                    pick("settingsPage-1");
+                    control("cornerRadius").moved(0.5);
+                    control("screenCorners").toggled(false);
+                    test.check(!control("cornerRadius").enabled && Prefs.screenCornerRadius === 26, "square keeps the selected radius");
+                    Prefs.setScreenCorners(true);
+                    Prefs.setScreenCornerRadius(14);
+                    test.check(control("screenCorners").checked && control("cornerRadius").enabled, "Display changes reach Settings");
+                    pick("motion-slow");
+                    control("reducedMotion").toggled(true);
+                    test.check(Motion.reduced && Motion.profile === "slow", "reducing motion retains the profile");
+                    Prefs.setMotion("spring");
+                    Prefs.setReducedMotion(false);
+                    pick("settingsPage-2");
+                    test.check(!control("nightLight").enabled, "unavailable on/off is disabled");
+                    control("warmth").moved(1);
+                    pick("schedule-custom");
+                    const from = control("time-from");
+                    from.text = "21:15"; from.editingFinished();
+                    test.check(NightLight.temperature === 2500 && NightLight.from === "21:15" && NightLight.schedule === "custom", "choices remain editable offline");
+                    from.text = NightLight.to; from.editingFinished();
+                    test.check(from.text === "21:15" && NightLight.from === from.text, "matching times rejected");
+                    NightLight.setSchedule("off", "20:00", "07:00");
+                    NightLight.setTemperature(4000);
+                    pick("settingsPage-3");
+                    test.check(!control("polkitAgent").enabled, "no real polkit in dry runs");
+                    // Closed panels keep a snapshot. Exercise the live tile on the open bar.
+                    test.check(m4Host.open("cc") === "ok", "open Control Center beside Settings");
+                    const cc = m4Host.ccLayer;
+                    control("dnd").toggled(true);
+                    test.check(Prefs.dnd && cc.model.home.tiles[3].on, "Settings updates the DND tile");
+                    cc.model.dryRun = false;
+                    cc.content.tiles.itemAt(3).toggled(false);
+                    cc.model.dryRun = true;
+                    test.check(!Prefs.dnd && !control("dnd").checked, "DND tile state updates Settings");
+                    m4Host.close();
+                    Prefs.setEdge("top");
+                    Fixture.data = { sheets: {
+                        wifi: { radioOn: true, networks: [{ ssid: "Work", secured: true }] },
+                        tailscale: { running: true, routes: [{ id: "direct", name: "Direct" }] },
+                        sound: { volume: 0.45, micVolume: 0.8, micMuted: true,
+                            sinks: [{ key: "s", name: "Speakers", isDefault: true }],
+                            sources: [{ key: "m", name: "Mic", isDefault: true }],
+                            streams: [{ key: "app", app: "Music", volume: 0.6 }] },
+                        display: { brightness: { value: 0.4 }, modes: [{ mode: "1080p" }], scales: [{ value: 1 }] }
+                    }};
+                    const wifi = device("Wi-Fi", "wifi");
+                    wifi.activate(wifi.currentRow);
+                    test.check(wifi.expandedKey === "Work", "secured Wi-Fi prompts in Settings");
+                    wifi.rowItem("Work").field.text = "test";
+                } else if (step === 6) {
+                    pick("closeSettings");
+                    VisorSettings.open();
+                } else if (step === 7) {
+                    const wifi = control("ccSheet-wifi");
+                    test.check(wifi.expandedKey === "" && wifi.rowItem("Work").field.text === "", "closing Settings clears the password");
+                    device("Bluetooth", "bt");
+                    const ts = device("Tailscale", "tailscale");
+                    ts.activate(ts.rowItem("exit").row);
+                    test.check(ts.backButton.visible && ts.currentRow.key === "direct", "Tailscale subpages have a back button");
+                    ts.goBack();
+                    test.check(ts.page === "" && !ts.backButton.visible && settings.visible, "back stays in Settings");
+                    const sound = device("Sound & mic", "sound");
+                    test.check(!sound.toggle.visible && control("mute-s").text === "Mute" && control("mute-m").text === "Unmute", "independent speaker and microphone mute");
+                    test.check(["s", "m", "app"].every((id, i) => test.child(sound.rowItem(id), "sheetRowSlider").value === [0.45, 0.8, 0.6][i]), "output, mic and app levels");
+                    Fixture.data = { sheets: Object.assign({}, Fixture.data.sheets, {
+                        sound: Object.assign({}, Fixture.data.sheets.sound, { micMuted: false, volume: 0.25 })
+                    }) };
+                    test.check(control("mute-m").text === "Mute" && sound.rowItem("s").row.slider === 0.25, "external changes update the sound page");
+                    const display = device("Display", "display");
+                    test.check(display.sheetData.groups.map(g => g.label).join() === "Brightness,Mode,Scale", "hardware controls without duplicate preferences");
+                    device("Battery", "battery");
+                    device("Keep awake", "awake");
+                    device("Profile picture", "face");
+                    Fixture.data = {};
+                    pick("settingsPage-0");
+                    pick("closeSettings");
+                    finished = true;
+                }
+                step++;
+            } catch (error) { console.error("CAPSULE_TEST_FAIL: Settings step " + step + ": " + error.message + " " + error.stack); Qt.quit(); }
+        }
+    }
+
     // The last word, once every other check has run to the end.
     Timer {
         id: finalCheck
@@ -837,7 +1019,7 @@ ShellRoot {
                 // The bar check (about 25 s in, after the launcher and
                 // control center checks), the picker check after it and the
                 // M9 looks check hold this one; the rest are done by then.
-                if (crewCheck.running || m3Check.running || launcherCheck.running || m6Check.running || m8Check.running || mergeCheck.running || barCheck.running || !barCheck.finished || pickerCheck.running || !pickerCheck.finished || !m9Check.finished) return;
+                if (crewCheck.running || m3Check.running || launcherCheck.running || m6Check.running || m8Check.running || mergeCheck.running || barCheck.running || !barCheck.finished || pickerCheck.running || !pickerCheck.finished || !m9Check.finished || !settingsCheck.finished) return;
                 test.check(styleCheck.finished, "all sixteen layout and edge combinations settled");
                 test.check(islandCheck.finished, "the island check ran to the end");
                 test.check(crewCheck.finished, "the crew check ran to the end");

@@ -42,8 +42,8 @@ SheetFrame {
     title: "Battery"
     sheetData: CcData.battery(sheet.fixture ?? sheet.live)
 
-    onShownChanged: if (!sheet.fixture) Battery.controlsVisible = sheet.shown
-    Component.onDestruction: if (sheet.shown && !sheet.fixture) Battery.controlsVisible = false
+    onShownChanged: if (!sheet.dry) Battery.controlCount += sheet.shown ? 1 : -1
+    Component.onDestruction: if (sheet.shown && !sheet.dry) Battery.controlCount--
 
     onActivated: row => {
         if (row.action === "topUp") {

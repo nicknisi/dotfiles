@@ -144,12 +144,11 @@ Singleton {
     // because Quickshell exposes no agent callbacks to draw a prompt from; pair
     // those with `bluetoothctl` directly.
     //
-    // Set by BtPopup. Bar.qml is per-monitor so on a multi-head setup the last
-    // picker to close clears it for all of them, which is why scanning and
-    // in-flight pairings hold the agent up on their own too.
-    property bool pickerOpen: false
+    // A second picker closing must not stop discovery in the first one.
+    property int pickerCount: 0
+    onPickerCountChanged: if (pickerCount === 0 && adapter) adapter.discovering = false
 
-    readonly property bool agentWanted: root.pickerOpen || root.scanning
+    readonly property bool agentWanted: root.pickerCount > 0 || root.scanning
         || root.devices.some(d => d.pairing)
 
     Process {

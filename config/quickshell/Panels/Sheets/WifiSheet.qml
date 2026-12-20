@@ -15,7 +15,7 @@ import "../../lib/CcData.js" as CcData
 // reports a captive portal the connected row says "Sign-in required" and opens
 // the portal instead (Net.openPortal, the one guarded call NetMenu used), then
 // the sheet's host closes. The header switch is the radio. While the sheet
-// shows the scanner runs (Net.device.scannerEnabled = shown) and connectivity
+// shows the scanner runs (until the last picker closes) and connectivity
 // is rechecked. On Limited or Unknown connectivity with no portal reported, a
 // row under it opens the sign-in page by hand (NetMenu's "Open Wi-Fi sign-in
 // page"). Footer: nmtui in a terminal ([GUESS]; no other settings app is
@@ -50,6 +50,7 @@ SheetFrame {
     readonly property var model: {
         const m = CcData.wifi(sheet.fixture ?? sheet.live);
         if (sheet.portalError !== "") m.status = sheet.portalError;
+        if (sheet.inSettings) m.footer = "Open nmtui in terminal";
         return m;
     }
 
@@ -65,10 +66,10 @@ SheetFrame {
         sheet.portalError = "";
         if (sheet.dry) return;
         // NetworkManager only rescans on its own schedule otherwise (NetMenu).
-        if (Net.device) Net.device.scannerEnabled = sheet.shown;
+        Net.pickerCount += sheet.shown ? 1 : -1;
         if (sheet.shown) Net.checkConnectivity();
     }
-    Component.onDestruction: if (!sheet.dry && sheet.shown && Net.device) Net.device.scannerEnabled = false
+    Component.onDestruction: if (!sheet.dry && sheet.shown) Net.pickerCount--
 
     onSwitchToggled: on => {
         if (!sheet.dry && Net.device) Networking.wifiEnabled = on;

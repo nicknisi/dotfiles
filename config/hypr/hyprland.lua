@@ -305,6 +305,12 @@ hl.window_rule({
   center = true,
 })
 hl.window_rule({
+  name = "float-visor-settings",
+  match = { class = "^org\\.quickshell$", title = "^System Settings$" },
+  float = true,
+  center = true,
+})
+hl.window_rule({
   name = "float-1password-quick-access",
   match = { class = "^1Password$", title = "^Quick Access" },
   float = true,

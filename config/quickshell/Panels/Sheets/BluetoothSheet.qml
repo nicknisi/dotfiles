@@ -10,9 +10,8 @@ import "../../lib/CcData.js" as CcData
 // the battery when the device reports one. A press does Bt.activate's one
 // obvious thing (connect, disconnect, pair, cancel); the trash forgets a
 // paired one. The switch is the adapter's power, the footer starts and stops
-// discovery. BtMenu's two rules hold: Bt.pickerOpen follows `shown` (it keeps
-// the bluetoothctl agent up for pairing), and discovery stops when the sheet
-// hides.
+// discovery. Visible pickers keep the bluetoothctl agent up for pairing.
+// Discovery stops when the last picker closes.
 //
 // A fixture's `sheets.bt` stands in for Bt, and then, as under
 // Fixture.dryRun, nothing reaches BlueZ.
@@ -43,16 +42,8 @@ SheetFrame {
         return Bt.devices.find(d => d.address === key) ?? null;
     }
 
-    onShownChanged: {
-        if (sheet.dry) return;
-        Bt.pickerOpen = sheet.shown;
-        if (!sheet.shown && Bt.adapter) Bt.adapter.discovering = false;
-    }
-    Component.onDestruction: {
-        if (sheet.dry || !sheet.shown) return;
-        Bt.pickerOpen = false;
-        if (Bt.adapter) Bt.adapter.discovering = false;
-    }
+    onShownChanged: if (!sheet.dry) Bt.pickerCount += sheet.shown ? 1 : -1
+    Component.onDestruction: if (!sheet.dry && sheet.shown) Bt.pickerCount--
 
     onSwitchToggled: on => {
         if (!sheet.dry && Bt.adapter && !Bt.settling) Bt.adapter.enabled = on;

@@ -113,6 +113,12 @@ Item {
         // ~/.face may have changed some other way since the last look.
         if (active) Face.refresh();
     }
+    Connections {
+        target: VisorSettings
+        function onDisplayChanged(output) {
+            if (model.active && !model.fixture && output === model.screenName) displayQuery.refresh();
+        }
+    }
     Process {
         id: displayQuery
         stdout: StdioCollector { id: displayOut }
@@ -208,6 +214,10 @@ Item {
             return "ok";
         case "face":
             model.sheet("face", null);
+            return "ok";
+        case "settings":
+            model.close();
+            VisorSettings.open();
             return "ok";
         case "lock":
             model.close();

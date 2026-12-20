@@ -46,6 +46,7 @@ Item {
     // bar's anchored panel (Hosts/AnchoredHost.qml, M4) in pill, full and
     // rail, where the row's subtitle reads "Bar" (commandRow).
     { id: "control-center", parent: "root", title: "Open Control center", subtitle: "Island", keywords: "control center quick settings toggles wifi bluetooth sound volume brightness do not disturb", island: "cc", everyMode: true },
+    { id: "visor-settings", parent: "root", title: "System Settings", subtitle: "Bar, island, devices and session preferences", keywords: "visor quickshell settings appearance layout look motion corners night light display wifi bluetooth tailscale sound microphone volume battery", intentFamily: "navigate" },
     // NightLight.toggle(): against a schedule, until its next edge.
     { id: "nightlight-toggle", parent: "root", title: "Toggle Night Light", subtitle: "Warmer colours on the screen", keywords: "night light warm blue light filter hyprsunset evening", preference: "nightlight:toggle", intentFamily: "toggle" },
     { id: "action-lock", parent: "session", title: "Lock", subtitle: "Lock the current session", keywords: "screen secure", argv: ["loginctl", "lock-session"] },
@@ -92,11 +93,12 @@ Item {
       action: menu.view ? { type: "system-view", page: menu.id } : { type: "navigate", scope: "system/" + menu.id, title: menu.title } }
   }
   function commandRow(command, settings, order) {
-    var effect = command.page ? { type: "system-view", page: command.page }
+    var effect = command.id === "visor-settings" ? { type: command.id }
+               : command.page ? { type: "system-view", page: command.page }
                : command.preference ? { type: "system-preference", value: command.preference }
                : command.island ? { type: "system-island", state: command.island }
                : { type: "exec", argv: command.argv }
-    var opens = !!(command.page || command.island)
+    var opens = !!(command.page || command.island || command.id === "visor-settings")
     // An island command names its host the way runsLabel does: "Island" in
     // island mode, "Bar" where the classic bar's panel shows it.
     var subtitle = command.island ? (Desktop.Prefs.barMode === "island" ? "Island" : "Bar")
@@ -108,6 +110,13 @@ Item {
       runsLabel: command.island ? (Desktop.Prefs.barMode === "island" ? "Shows the island's " : "Shows the bar's ") + (command.island === "cc" ? "control center" : command.island) : "",
       intentFamily: command.intentFamily || (opens ? "navigate" : "action"),
       confirm: command.dangerous && settings.confirmDestructive !== false ? command.title + "? Unsaved work may be lost." : "" }
+  }
+  // Cached System rows describe the current host and the corner radius.
+  Connections {
+    target: Desktop.Prefs
+    function onBarModeChanged() { root.host?.requery({ provider: "system" }) }
+    function onScreenCornersChanged() { root.host?.requery({ provider: "system" }) }
+    function onScreenCornerRadiusChanged() { root.host?.requery({ provider: "system" }) }
   }
   function allRows(settings) {
     var rows = [], i
@@ -162,6 +171,10 @@ Item {
 
   function activate(row) {
     var action = row.action || { type: "noop" }
+    if (action.type === "visor-settings") {
+      Desktop.VisorSettings.open()
+      return { type: "close" }
+    }
     if (action.type === "system-view") {
       root.activePage = action.page
       return { type: "provider-view", provider: "system" }
