@@ -94,8 +94,8 @@ shell-integration-features = cursor,sudo,no-title
 
 custom-shader-animation = true
 
-custom-shader = shaders/cursor_smear.glsl
-custom-shader = shaders/cursor_blaze_no_trail.glsl
+# DISPLAY_P3 in the shader must match window-colorspace above
+custom-shader = shaders/lantern-cursor.glsl
 
 # the active theme (rendered by bin/theme); overrides still wins
 config-file = ?"~/.local/state/theme/current/theme/ghostty.conf"
