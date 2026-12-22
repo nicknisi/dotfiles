@@ -3,10 +3,25 @@
     "enabled": true,
     "keepRecentTokens": 30000,
     "modelOverrides": {
+      "anthropic/claude-fable-5": {
+        "reserveTokens": 400000
+      },
+      "anthropic/claude-fable-5-1": {
+        "reserveTokens": 400000
+      },
       "anthropic/claude-fable-5-2": {
         "reserveTokens": 400000
       },
       "anthropic/claude-haiku-5-5": {
+        "reserveTokens": 400000
+      },
+      "anthropic/claude-opus-4-6": {
+        "reserveTokens": 400000
+      },
+      "anthropic/claude-opus-4-7": {
+        "reserveTokens": 400000
+      },
+      "anthropic/claude-opus-4-8": {
         "reserveTokens": 400000
       },
       "anthropic/claude-opus-5": {
@@ -15,16 +30,43 @@
       "anthropic/claude-opus-5-5": {
         "reserveTokens": 400000
       },
+      "anthropic/claude-opus-5-6": {
+        "reserveTokens": 400000
+      },
+      "anthropic/claude-sonnet-4-6": {
+        "reserveTokens": 400000
+      },
       "anthropic/claude-sonnet-5": {
         "reserveTokens": 400000
       },
       "anthropic/claude-sonnet-5-5": {
         "reserveTokens": 400000
       },
+      "anthropic/claude-sonnet-5-6": {
+        "reserveTokens": 400000
+      },
       "cloudflare-ai-gateway/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast": {
         "reserveTokens": 400000
       },
+      "cloudflare-ai-gateway/claude-fable-5": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-fable-5-1": {
+        "reserveTokens": 400000
+      },
       "cloudflare-ai-gateway/claude-fable-5-2": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-haiku-5-5": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-opus-4-6": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-opus-4-7": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-opus-4-8": {
         "reserveTokens": 400000
       },
       "cloudflare-ai-gateway/claude-opus-5": {
@@ -33,35 +75,152 @@
       "cloudflare-ai-gateway/claude-opus-5-5": {
         "reserveTokens": 400000
       },
+      "cloudflare-ai-gateway/claude-sonnet-4-6": {
+        "reserveTokens": 400000
+      },
       "cloudflare-ai-gateway/claude-sonnet-5": {
         "reserveTokens": 400000
       },
       "cloudflare-ai-gateway/claude-sonnet-5-5": {
         "reserveTokens": 400000
       },
+      "cloudflare-ai-gateway/gpt-4.1": {
+        "reserveTokens": 447576
+      },
+      "cloudflare-ai-gateway/gpt-4.1-mini": {
+        "reserveTokens": 447576
+      },
+      "cloudflare-ai-gateway/gpt-5.4": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/gpt-5.4-pro": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/gpt-5.5": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/gpt-5.5-pro": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/gpt-5.6-luna": {
+        "reserveTokens": 64000
+      },
+      "cloudflare-ai-gateway/gpt-5.6-sol": {
+        "reserveTokens": 64000
+      },
+      "cloudflare-ai-gateway/gpt-5.6-terra": {
+        "reserveTokens": 64000
+      },
       "cloudflare-ai-gateway/gpt-6-astra": {
-        "reserveTokens": 450000
+        "reserveTokens": 64000
       },
       "cloudflare-ai-gateway/gpt-6-luna": {
-        "reserveTokens": 450000
+        "reserveTokens": 64000
       },
       "cloudflare-ai-gateway/gpt-6-sol": {
-        "reserveTokens": 450000
+        "reserveTokens": 64000
+      },
+      "cloudflare-ai-gateway/gpt-6.1-sol": {
+        "reserveTokens": 64000
+      },
+      "cloudflare-ai-gateway/gpt-6.1-terra": {
+        "reserveTokens": 64000
       },
       "cloudflare-ai-gateway/gpt-6.2-astra": {
-        "reserveTokens": 450000
+        "reserveTokens": 64000
       },
       "cloudflare-ai-gateway/gpt-6.2-sol": {
-        "reserveTokens": 450000
+        "reserveTokens": 64000
+      },
+      "cloudflare-ai-gateway/gpt-6.3-astra": {
+        "reserveTokens": 64000
+      },
+      "cloudflare-ai-gateway/grok-4.5": {
+        "reserveTokens": 82384
+      },
+      "cloudflare-ai-gateway/workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1017": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-ai-gateway/workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-ai-gateway/workers-ai/@cf/thinkingmachines/inkling-2-small": {
+        "reserveTokens": 448576
       },
       "cloudflare-ai-gateway/workers-ai/@cf/zai-org/glm-5.3": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-2.5-flash": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-2.5-flash-lite": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-2.5-pro": {
+        "reserveTokens": 864576
+      },
+      "cloudflare-google/gemini-3.1-flash-lite": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-3.5-flash": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-3.5-flash-lite": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-3.6-flash": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-3.7-flash": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-3.8-flash": {
+        "reserveTokens": 448576
+      },
+      "cloudflare-google/gemini-4-argon": {
         "reserveTokens": 448576
       },
       "cloudflare-google/gemini-4-carbon": {
         "reserveTokens": 448576
       },
+      "cloudflare-google/gemini-4-hydrogen": {
+        "reserveTokens": 448576
+      },
       "cloudflare-google/gemini-4-neon": {
         "reserveTokens": 448576
+      },
+      "openai-codex/gpt-5.6-luna": {
+        "reserveTokens": 64000
+      },
+      "openai-codex/gpt-5.6-sol": {
+        "reserveTokens": 64000
+      },
+      "openai-codex/gpt-5.6-terra": {
+        "reserveTokens": 64000
+      },
+      "openai-codex/gpt-6-astra": {
+        "reserveTokens": 64000
+      },
+      "openai-codex/gpt-6-luna": {
+        "reserveTokens": 64000
+      },
+      "openai-codex/gpt-6-sol": {
+        "reserveTokens": 64000
+      },
+      "openai-codex/gpt-6.1-sol": {
+        "reserveTokens": 64000
+      },
+      "openai-codex/gpt-6.1-terra": {
+        "reserveTokens": 64000
+      },
+      "openai-codex/gpt-6.2-astra": {
+        "reserveTokens": 64000
+      },
+      "openai-codex/gpt-6.2-sol": {
+        "reserveTokens": 64000
+      },
+      "openai-codex/gpt-6.3-astra": {
+        "reserveTokens": 64000
       }
     },
     "reserveTokens": 16384
@@ -70,7 +229,8 @@
   "defaultThinkingLevel": "xhigh",
   "defaultProvider": "cloudflare-google",
   "defaultTools": [
-    "+codemode"
+    "+codemode",
+    "+tool_search"
   ],
   "editorPaddingX": 1,
   "hideThinkingBlock": false,
@@ -120,7 +280,8 @@
     "npm:pi-simplify",
     "npm:pi-web-access",
     "git:github.com/nicknisi/skills",
-    "npm:@nicknisi/secondlook"
+    "npm:@nicknisi/secondlook",
+    "npm:@fitchmultz/pi-apply-edits"
   ],
   "quietStartup": true,
   "skills": [

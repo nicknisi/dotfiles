@@ -1,91 +1,36 @@
 #!/usr/bin/env node
-// pi-cf-models: add every model your Cloudflare AI Gateway serves (Google, OpenAI,
-// Anthropic) that pi's built-in cloudflare-ai-gateway catalog is missing.
+// pi-cf-models: sync missing Cloudflare AI Gateway models into models.json AND
+// apply rule-based contextWindow / compaction budgets from models-store.json.
 //
-// Usage: pi-cf-models [--dry-run]
+// Usage: pi-cf-models [--dry-run] [--policy-only]
 //
-// For each upstream it lists models live through the gateway, keeps the ones pi's
-// own catalog (~/.pi/agent/models-store.json) has metadata for, and writes them
-// into ~/.pi/agent/models.json. Entries it writes carry "_cfSync": true, so re-runs
-// replace/remove only those. Hand-written entries with the same id always win.
-import { readFileSync, writeFileSync } from "node:fs";
+// Gateway sync lists models live through Cloudflare AI Gateway, keeps entries
+// pi's catalog (~/.pi/agent/models-store.json) has metadata for, and marks them
+// "_cfSync": true so re-runs replace only synced entries (hand-written entries
+// always win).
+//
+// Policy sync derives models.json modelOverrides and settings.json
+// compaction.modelOverrides from model capabilities and cost.tiers cliffs so
+// new model drops (e.g. Opus 5.6, Astra 6.4, Neon 4.x) get sensible limits
+// without manual ID maintenance.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const dir = join(homedir(), ".pi/agent");
+const dir = process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi/agent");
 const dryRun = process.argv.includes("--dry-run");
+const policyOnly = process.argv.includes("--policy-only");
 const readJson = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
 
-const auth = readJson("auth.json")["cloudflare-ai-gateway"];
-const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_GATEWAY_ID: gateway } = auth.env;
-const gw = `https://gateway.ai.cloudflare.com/v1/${account}/${gateway}`;
 const store = readJson("models-store.json");
 const modelsPath = join(dir, "models.json");
-const config = readJson("models.json");
+const settingsPath = join(dir, "settings.json");
+const config = existsSync(modelsPath) ? readJson("models.json") : { providers: {} };
+config.providers ??= {};
 
-const upstreams = [
-  {
-    catalog: "google",
-    provider: "cloudflare-google", // custom provider; baseUrl/api/auth live on the provider
-    list: [`${gw}/google-ai-studio/v1beta/models?pageSize=1000`, (j) => j.models.map((m) => m.name.replace(/^models\//, ""))],
-  },
-  {
-    catalog: "openai",
-    provider: "cloudflare-ai-gateway",
-    baseUrl: "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
-    list: [`${gw}/openai/models`, (j) => j.data.map((m) => m.id)],
-  },
-  {
-    catalog: "anthropic",
-    provider: "cloudflare-ai-gateway",
-    baseUrl: "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/anthropic",
-    headers: { "anthropic-version": "2023-06-01" },
-    // shortcut: ignores has_more pagination, fine until Anthropic serves >1000 models.
-    list: [`${gw}/anthropic/v1/models?limit=1000`, (j) => j.data.map((m) => m.id)],
-  },
-];
-
-const builtin = store["cloudflare-ai-gateway"].models;
-const builtinIds = new Set(builtin.map((m) => m.id));
 const isSnapshot = (id) => /-\d{8}$|-\d{4}-\d{2}-\d{2}$/.test(id); // dated aliases of models already listed
-
-// Key tree of everything pi's own gateway entries for this api use, so copied
-// upstream metadata gets the same trimming (e.g. no promptCache, fewer compat flags).
-const shapeOf = (entries) => {
-  const shape = {};
-  const add = (into, obj) => {
-    for (const [k, v] of Object.entries(obj)) {
-      if (v && typeof v === "object" && !Array.isArray(v)) add((into[k] = into[k] === true ? {} : (into[k] ?? {})), v);
-      else into[k] ??= true;
-    }
-  };
-  for (const e of entries) add(shape, e);
-  return shape;
-};
-const pick = (obj, shape) =>
-  Object.fromEntries(
-    Object.entries(obj)
-      .filter(([k]) => k in shape)
-      .map(([k, v]) => [k, shape[k] !== true && v && typeof v === "object" && !Array.isArray(v) ? pick(v, shape[k]) : v]),
-  );
-// compat flags every gateway entry of this api sets with one value (e.g. sendSessionAffinityHeaders)
-const forcedCompat = (entries) => {
-  const out = {};
-  for (const k of new Set(entries.flatMap((e) => Object.keys(e.compat ?? {})))) {
-    const vals = new Set(entries.map((e) => JSON.stringify(e.compat?.[k])));
-    if (vals.size === 1 && !vals.has(undefined)) out[k] = entries[0].compat[k];
-  }
-  return out;
-};
-
-const toEntry = (up, m) => {
-  const { provider, baseUrl, type, ...rest } = m;
-  if (!up.baseUrl) return { ...rest, _cfSync: true }; // custom provider supplies baseUrl
-  const siblings = builtin.filter((b) => b.api === m.api);
-  const entry = pick(rest, shapeOf(siblings));
-  entry.compat = { ...entry.compat, ...forcedCompat(siblings) };
-  return { ...entry, baseUrl: up.baseUrl, _cfSync: true };
-};
+const isNonChatNoise = (id) =>
+  /-(?:preview|latest)(?:$|-)|deep-research|robotics|computer-use|healthcare$/i.test(id);
 
 const sortKeys = (v) =>
   Array.isArray(v)
@@ -94,32 +39,205 @@ const sortKeys = (v) =>
       ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])]))
       : v;
 
-const added = {};
-for (const up of upstreams) {
-  const [url, ids] = up.list;
-  const res = await fetch(url, { headers: { "cf-aig-authorization": `Bearer ${auth.key}`, ...up.headers } });
-  if (!res.ok) {
-    console.error(`${up.catalog}: gateway list failed (${res.status}), leaving its entries untouched`);
-    continue;
+if (!policyOnly) {
+  const auth = readJson("auth.json")["cloudflare-ai-gateway"];
+  const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_GATEWAY_ID: gateway } = auth.env;
+  const gw = `https://gateway.ai.cloudflare.com/v1/${account}/${gateway}`;
+
+  const upstreams = [
+    {
+      catalog: "google",
+      provider: "cloudflare-google", // custom provider; baseUrl/api/auth live on the provider
+      list: [`${gw}/google-ai-studio/v1beta/models?pageSize=1000`, (j) => j.models.map((m) => m.name.replace(/^models\//, ""))],
+    },
+    {
+      catalog: "openai",
+      provider: "cloudflare-ai-gateway",
+      baseUrl: "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
+      list: [`${gw}/openai/models`, (j) => j.data.map((m) => m.id)],
+    },
+    {
+      catalog: "anthropic",
+      provider: "cloudflare-ai-gateway",
+      baseUrl: "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/anthropic",
+      headers: { "anthropic-version": "2023-06-01" },
+      // shortcut: ignores has_more pagination, fine until Anthropic serves >1000 models.
+      list: [`${gw}/anthropic/v1/models?limit=1000`, (j) => j.data.map((m) => m.id)],
+    },
+  ];
+
+  const builtin = store["cloudflare-ai-gateway"]?.models ?? [];
+  const builtinIds = new Set(builtin.map((m) => m.id));
+
+  // Key tree of everything pi's own gateway entries for this api use, so copied
+  // upstream metadata gets the same trimming (e.g. no promptCache, fewer compat flags).
+  const shapeOf = (entries) => {
+    const shape = {};
+    const add = (into, obj) => {
+      for (const [k, v] of Object.entries(obj)) {
+        if (v && typeof v === "object" && !Array.isArray(v)) add((into[k] = into[k] === true ? {} : (into[k] ?? {})), v);
+        else into[k] ??= true;
+      }
+    };
+    for (const e of entries) add(shape, e);
+    return shape;
+  };
+  const pick = (obj, shape) =>
+    Object.fromEntries(
+      Object.entries(obj)
+        .filter(([k]) => k in shape)
+        .map(([k, v]) => [k, shape[k] !== true && v && typeof v === "object" && !Array.isArray(v) ? pick(v, shape[k]) : v]),
+    );
+  // compat flags every gateway entry of this api sets with one value (e.g. sendSessionAffinityHeaders)
+  const forcedCompat = (entries) => {
+    const out = {};
+    for (const k of new Set(entries.flatMap((e) => Object.keys(e.compat ?? {})))) {
+      const vals = new Set(entries.map((e) => JSON.stringify(e.compat?.[k])));
+      if (vals.size === 1 && !vals.has(undefined)) out[k] = entries[0].compat[k];
+    }
+    return out;
+  };
+
+  const toEntry = (up, m) => {
+    const { provider, baseUrl, type, ...rest } = m;
+    if (!up.baseUrl) return { ...rest, _cfSync: true }; // custom provider supplies baseUrl
+    const siblings = builtin.filter((b) => b.api === m.api);
+    const entry = pick(rest, shapeOf(siblings));
+    entry.compat = { ...entry.compat, ...forcedCompat(siblings) };
+    return { ...entry, baseUrl: up.baseUrl, _cfSync: true };
+  };
+
+  for (const up of upstreams) {
+    const [url, ids] = up.list;
+    const res = await fetch(url, { headers: { "cf-aig-authorization": `Bearer ${auth.key}`, ...up.headers } });
+    if (!res.ok) {
+      console.error(`${up.catalog}: gateway list failed (${res.status}), leaving its entries untouched`);
+      continue;
+    }
+    const live = new Set(ids(await res.json()));
+    const catalog = (store[up.catalog]?.models ?? []).filter((m) => (m.type ?? "chat") === "chat");
+    const wanted = catalog.filter((m) => live.has(m.id) && !isSnapshot(m.id) && (up.baseUrl ? !builtinIds.has(m.id) : true));
+    const skipped = [...live].filter((id) => !catalog.some((m) => m.id === id));
+
+    const prov = (config.providers[up.provider] ??= { models: [] });
+    prov.models ??= [];
+    const kept = prov.models.filter((m) => !(m._cfSync && (up.baseUrl ? m.baseUrl === up.baseUrl : true)));
+    const handIds = new Set(kept.map((m) => m.id));
+    const fresh = wanted.filter((m) => !handIds.has(m.id)).map((m) => toEntry(up, m));
+    prov.models = [...kept, ...fresh];
+
+    console.log(`${up.catalog}: ${fresh.length} synced, ${live.size} live, ${skipped.length} live without pi metadata (skipped)`);
+    for (const m of fresh) console.log(`  ${up.provider}/${m.id}`);
   }
-  const live = new Set(ids(await res.json()));
-  const catalog = store[up.catalog].models.filter((m) => (m.type ?? "chat") === "chat");
-  const wanted = catalog.filter((m) => live.has(m.id) && !isSnapshot(m.id) && (up.baseUrl ? !builtinIds.has(m.id) : true));
-  const skipped = [...live].filter((id) => !catalog.some((m) => m.id === id));
-
-  const prov = (config.providers[up.provider] ??= { models: [] });
-  const kept = prov.models.filter((m) => !(m._cfSync && (up.baseUrl ? m.baseUrl === up.baseUrl : true)));
-  const handIds = new Set(kept.map((m) => m.id));
-  const fresh = wanted.filter((m) => !handIds.has(m.id)).map((m) => toEntry(up, m));
-  prov.models = [...kept, ...fresh];
-
-  added[up.catalog] = fresh.map((m) => `${up.provider}/${m.id}`);
-  console.log(`${up.catalog}: ${fresh.length} synced, ${live.size} live, ${skipped.length} live without pi metadata (skipped)`);
-  for (const id of added[up.catalog]) console.log(`  ${id}`);
 }
 
-if (dryRun) console.log("\n--dry-run: models.json not written");
-else {
-  writeFileSync(modelsPath, JSON.stringify(sortKeys(config), null, 2));
+// Policy sync: derive contextWindow and compaction.modelOverrides from model
+// capabilities and pricing cliffs instead of maintaining static model ID lists.
+const POLICY_PROVIDERS = ["anthropic", "cloudflare-ai-gateway", "cloudflare-google", "openai-codex"];
+const SUBSCRIPTION_PROVIDERS = new Set(["openai-codex"]);
+const SUBSCRIPTION_WINDOW = 464_000;
+const SUBSCRIPTION_RESERVE = 64_000; // compacts at 400k
+const CLIFF_MIN_TOKENS = 200_000; // ignore low 100k tiers like Haiku
+const CLIFF_BUFFER = 16_000; // compact 16k before the 2x pricing cliff
+const CLIFF_RESERVE = 64_000;
+const LARGE_WINDOW_MIN = 800_000;
+const LARGE_WINDOW_COMPACT_AT = 600_000;
+
+const minTierCliff = (model) => {
+  const cliffs = (model.cost?.tiers ?? [])
+    .map((t) => t.inputTokensAbove)
+    .filter((n) => typeof n === "number" && Number.isFinite(n) && n >= CLIFF_MIN_TOKENS);
+  return cliffs.length > 0 ? Math.min(...cliffs) : undefined;
+};
+
+const windowChanges = [];
+const compactionOverrides = {};
+
+for (const provider of POLICY_PROVIDERS) {
+  const builtinModels = (store[provider]?.models ?? []).filter((m) => (m.type ?? "chat") === "chat");
+  const customModels = (config.providers[provider]?.models ?? []).filter((m) => (m.type ?? "chat") === "chat");
+  const customIds = new Set(customModels.map((m) => m.id));
+  const combined = new Map();
+  for (const m of builtinModels) combined.set(m.id, m);
+  for (const m of customModels) combined.set(m.id, m);
+
+  for (const [id, model] of combined) {
+    if (isSnapshot(id) || isNonChatNoise(id)) continue;
+    const ctx = model.contextWindow;
+    if (typeof ctx !== "number" || !Number.isFinite(ctx)) continue;
+
+    if (SUBSCRIPTION_PROVIDERS.has(provider)) {
+      if (ctx < 272_000) continue;
+      if (!customIds.has(id) && ctx !== SUBSCRIPTION_WINDOW) {
+        const prov = (config.providers[provider] ??= {});
+        prov.modelOverrides ??= {};
+        const prev = prov.modelOverrides[id]?.contextWindow;
+        prov.modelOverrides[id] = { ...prov.modelOverrides[id], contextWindow: SUBSCRIPTION_WINDOW };
+        if (prev !== SUBSCRIPTION_WINDOW) windowChanges.push(`${provider}/${id}: ${prev ?? ctx} -> ${SUBSCRIPTION_WINDOW}`);
+      }
+      const effectiveWindow = customIds.has(id) ? ctx : SUBSCRIPTION_WINDOW;
+      compactionOverrides[`${provider}/${id}`] = {
+        reserveTokens: Math.max(SUBSCRIPTION_RESERVE, effectiveWindow - (SUBSCRIPTION_WINDOW - SUBSCRIPTION_RESERVE)),
+      };
+      continue;
+    }
+
+    const cliff = minTierCliff(model);
+    if (cliff !== undefined && ctx > cliff) {
+      const targetCompactAt = cliff - CLIFF_BUFFER;
+      const targetWindow = targetCompactAt + CLIFF_RESERVE;
+      if (!customIds.has(id) && ctx > targetWindow) {
+        const prov = (config.providers[provider] ??= {});
+        prov.modelOverrides ??= {};
+        const prev = prov.modelOverrides[id]?.contextWindow;
+        prov.modelOverrides[id] = { ...prov.modelOverrides[id], contextWindow: targetWindow };
+        if (prev !== targetWindow) windowChanges.push(`${provider}/${id}: ${prev ?? ctx} -> ${targetWindow}`);
+        compactionOverrides[`${provider}/${id}`] = { reserveTokens: CLIFF_RESERVE };
+      } else {
+        compactionOverrides[`${provider}/${id}`] = { reserveTokens: ctx - targetCompactAt };
+      }
+      continue;
+    }
+
+    if (ctx >= LARGE_WINDOW_MIN) {
+      compactionOverrides[`${provider}/${id}`] = { reserveTokens: ctx - LARGE_WINDOW_COMPACT_AT };
+    }
+  }
+}
+
+let settings;
+let compactionDiff = 0;
+if (existsSync(settingsPath)) {
+  settings = readJson("settings.json");
+  settings.compaction ??= { enabled: true };
+  const prevOverrides = settings.compaction.modelOverrides ?? {};
+  // Keep overrides for providers outside POLICY_PROVIDERS; replace policy-managed providers cleanly.
+  const policyPrefix = new Set(POLICY_PROVIDERS);
+  const nextOverrides = {};
+  for (const [key, val] of Object.entries(prevOverrides)) {
+    const prov = key.split("/")[0];
+    if (!policyPrefix.has(prov)) nextOverrides[key] = val;
+  }
+  Object.assign(nextOverrides, compactionOverrides);
+  const sortedNext = sortKeys(nextOverrides);
+  for (const key of new Set([...Object.keys(prevOverrides), ...Object.keys(sortedNext)])) {
+    if (JSON.stringify(prevOverrides[key]) !== JSON.stringify(sortedNext[key])) compactionDiff++;
+  }
+  settings.compaction.modelOverrides = sortedNext;
+}
+
+console.log(
+  `policy: ${Object.keys(compactionOverrides).length} compaction overrides (${compactionDiff} changed), ${windowChanges.length} contextWindow updates`,
+);
+for (const line of windowChanges) console.log(`  window ${line}`);
+
+if (dryRun) {
+  console.log("\n--dry-run: models.json and settings.json not written");
+} else {
+  writeFileSync(modelsPath, `${JSON.stringify(sortKeys(config), null, 2)}\n`);
   console.log(`\nwrote ${modelsPath} (run /model in pi to reload)`);
+  if (settings) {
+    writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+    console.log(`wrote ${settingsPath}`);
+  }
 }

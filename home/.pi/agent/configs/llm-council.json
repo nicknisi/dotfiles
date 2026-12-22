@@ -2,10 +2,10 @@
   "member": {
     "council": [
       {
-        "model": "cloudflare-ai-gateway/gpt-6-astra"
+        "model": "astra"
       },
       {
-        "model": "cloudflare-ai-gateway/claude-fable-5.1"
+        "model": "fable"
       }
     ],
     "tools": [
@@ -20,7 +20,7 @@
     "contextFiles": false
   },
   "chairman": {
-    "model": "cloudflare-ai-gateway/gpt-6-astra",
+    "model": "astra",
     "exposePersonas": true,
     "thinking": "max"
   }

@@ -1,6 +1,41 @@
 {
   "providers": {
     "cloudflare-ai-gateway": {
+      "modelOverrides": {
+        "gpt-5.6-luna": {
+          "contextWindow": 320000
+        },
+        "gpt-5.6-sol": {
+          "contextWindow": 320000
+        },
+        "gpt-5.6-terra": {
+          "contextWindow": 320000
+        },
+        "gpt-6-astra": {
+          "contextWindow": 320000
+        },
+        "gpt-6-luna": {
+          "contextWindow": 320000
+        },
+        "gpt-6-sol": {
+          "contextWindow": 320000
+        },
+        "gpt-6.1-sol": {
+          "contextWindow": 320000
+        },
+        "gpt-6.1-terra": {
+          "contextWindow": 320000
+        },
+        "gpt-6.2-astra": {
+          "contextWindow": 320000
+        },
+        "gpt-6.2-sol": {
+          "contextWindow": 320000
+        },
+        "gpt-6.3-astra": {
+          "contextWindow": 320000
+        }
+      },
       "models": [
         {
           "api": "openai-responses",
@@ -115,57 +150,6 @@
             "minimal": null,
             "off": "none",
             "xhigh": null
-          }
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
-          "compat": {
-            "supportsOpenAIGrammarTools": true,
-            "supportsStrictMode": true
-          },
-          "contextWindow": 1050000,
-          "cost": {
-            "cacheRead": 0.4,
-            "cacheWrite": 10,
-            "input": 8,
-            "output": 40,
-            "tiers": [
-              {
-                "cacheRead": 0.8,
-                "cacheWrite": 20,
-                "input": 16,
-                "inputTokensAbove": 272000,
-                "output": 60
-              }
-            ]
-          },
-          "id": "gpt-6.3-astra",
-          "input": [
-            "text",
-            "image"
-          ],
-          "inputLimits": {
-            "images": {
-              "resize": {
-                "jpegQuality": 80,
-                "maxBytes": 4718592,
-                "maxHeight": 2000,
-                "maxWidth": 2000
-              }
-            }
-          },
-          "maxTokens": 128000,
-          "name": "GPT-6.3 Astra",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "high": "high",
-            "low": "low",
-            "max": "max",
-            "medium": "medium",
-            "minimal": null,
-            "off": null,
-            "xhigh": "xhigh"
           }
         },
         {
@@ -1512,16 +1496,37 @@
     "openai-codex": {
       "modelOverrides": {
         "gpt-5.6-luna": {
-          "contextWindow": 1050000
+          "contextWindow": 464000
         },
         "gpt-5.6-sol": {
-          "contextWindow": 1050000
+          "contextWindow": 464000
         },
         "gpt-5.6-terra": {
-          "contextWindow": 1050000
+          "contextWindow": 464000
         },
         "gpt-6-astra": {
-          "contextWindow": 1050000
+          "contextWindow": 464000
+        },
+        "gpt-6-luna": {
+          "contextWindow": 464000
+        },
+        "gpt-6-sol": {
+          "contextWindow": 464000
+        },
+        "gpt-6.1-sol": {
+          "contextWindow": 464000
+        },
+        "gpt-6.1-terra": {
+          "contextWindow": 464000
+        },
+        "gpt-6.2-astra": {
+          "contextWindow": 464000
+        },
+        "gpt-6.2-sol": {
+          "contextWindow": 464000
+        },
+        "gpt-6.3-astra": {
+          "contextWindow": 464000
         }
       }
     }
