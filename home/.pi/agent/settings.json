@@ -75,6 +75,9 @@
       "cloudflare-ai-gateway/claude-opus-5-5": {
         "reserveTokens": 400000
       },
+      "cloudflare-ai-gateway/claude-opus-5-6": {
+        "reserveTokens": 400000
+      },
       "cloudflare-ai-gateway/claude-sonnet-4-6": {
         "reserveTokens": 400000
       },
@@ -82,6 +85,9 @@
         "reserveTokens": 400000
       },
       "cloudflare-ai-gateway/claude-sonnet-5-5": {
+        "reserveTokens": 400000
+      },
+      "cloudflare-ai-gateway/claude-sonnet-5-6": {
         "reserveTokens": 400000
       },
       "cloudflare-ai-gateway/gpt-4.1": {

@@ -195,49 +195,6 @@
           },
           "contextWindow": 400000,
           "cost": {
-            "cacheRead": 0,
-            "cacheWrite": 0,
-            "input": 15,
-            "output": 120
-          },
-          "id": "gpt-5-pro",
-          "input": [
-            "text",
-            "image"
-          ],
-          "inputLimits": {
-            "images": {
-              "resize": {
-                "jpegQuality": 80,
-                "maxBytes": 4718592,
-                "maxHeight": 2000,
-                "maxWidth": 2000
-              }
-            }
-          },
-          "maxTokens": 128000,
-          "name": "GPT-5 Pro",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "high": "high",
-            "low": null,
-            "max": null,
-            "medium": null,
-            "minimal": null,
-            "off": null,
-            "xhigh": null
-          }
-        },
-        {
-          "_cfSync": true,
-          "api": "openai-responses",
-          "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
-          "compat": {
-            "supportsOpenAIGrammarTools": true,
-            "supportsStrictMode": true
-          },
-          "contextWindow": 400000,
-          "cost": {
             "cacheRead": 0.175,
             "cacheWrite": 0,
             "input": 1.75,
@@ -362,16 +319,26 @@
           "api": "openai-responses",
           "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
           "compat": {
+            "supportsOpenAIGrammarTools": true,
             "supportsStrictMode": true
           },
-          "contextWindow": 200000,
+          "contextWindow": 1050000,
           "cost": {
-            "cacheRead": 0,
+            "cacheRead": 1,
             "cacheWrite": 0,
-            "input": 20,
-            "output": 80
+            "input": 10,
+            "output": 50,
+            "tiers": [
+              {
+                "cacheRead": 2,
+                "cacheWrite": 0,
+                "input": 20,
+                "inputTokensAbove": 272000,
+                "output": 75
+              }
+            ]
           },
-          "id": "o3-pro",
+          "id": "gpt-6-astra-healthcare",
           "input": [
             "text",
             "image"
@@ -386,17 +353,409 @@
               }
             }
           },
-          "maxTokens": 100000,
-          "name": "o3-pro",
+          "maxTokens": 128000,
+          "name": "GPT-6 Astra Healthcare",
           "reasoning": true,
           "thinkingLevelMap": {
             "high": "high",
             "low": "low",
-            "max": null,
+            "max": "max",
             "medium": "medium",
             "minimal": null,
             "off": null,
-            "xhigh": null
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "_cfSync": true,
+          "api": "openai-responses",
+          "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
+          "compat": {
+            "supportsOpenAIGrammarTools": true,
+            "supportsStrictMode": true
+          },
+          "contextWindow": 1050000,
+          "cost": {
+            "cacheRead": 0.01,
+            "cacheWrite": 0.125,
+            "input": 0.1,
+            "output": 0.5,
+            "tiers": [
+              {
+                "cacheRead": 0.02,
+                "cacheWrite": 0.25,
+                "input": 0.2,
+                "inputTokensAbove": 272000,
+                "output": 0.75
+              }
+            ]
+          },
+          "id": "gpt-6-luna-healthcare",
+          "input": [
+            "text",
+            "image"
+          ],
+          "inputLimits": {
+            "images": {
+              "resize": {
+                "jpegQuality": 80,
+                "maxBytes": 4718592,
+                "maxHeight": 2000,
+                "maxWidth": 2000
+              }
+            }
+          },
+          "maxTokens": 128000,
+          "name": "GPT-6 Luna Healthcare",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": "none",
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "_cfSync": true,
+          "api": "openai-responses",
+          "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
+          "compat": {
+            "supportsOpenAIGrammarTools": true,
+            "supportsStrictMode": true
+          },
+          "contextWindow": 1050000,
+          "cost": {
+            "cacheRead": 0.1,
+            "cacheWrite": 0,
+            "input": 2,
+            "output": 10,
+            "tiers": [
+              {
+                "cacheRead": 0.2,
+                "cacheWrite": 0,
+                "input": 4,
+                "inputTokensAbove": 272000,
+                "output": 15
+              }
+            ]
+          },
+          "id": "gpt-6.1-sol-healthcare",
+          "input": [
+            "text",
+            "image"
+          ],
+          "inputLimits": {
+            "images": {
+              "resize": {
+                "jpegQuality": 80,
+                "maxBytes": 4718592,
+                "maxHeight": 2000,
+                "maxWidth": 2000
+              }
+            }
+          },
+          "maxTokens": 128000,
+          "name": "GPT-6.1 Sol Healthcare",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "_cfSync": true,
+          "api": "openai-responses",
+          "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
+          "compat": {
+            "supportsOpenAIGrammarTools": true,
+            "supportsStrictMode": true
+          },
+          "contextWindow": 1050000,
+          "cost": {
+            "cacheRead": 0.05,
+            "cacheWrite": 1.25,
+            "input": 1,
+            "output": 5,
+            "tiers": [
+              {
+                "cacheRead": 0.1,
+                "cacheWrite": 2.5,
+                "input": 2,
+                "inputTokensAbove": 272000,
+                "output": 7.5
+              }
+            ]
+          },
+          "id": "gpt-6.1-terra-healthcare",
+          "input": [
+            "text",
+            "image"
+          ],
+          "inputLimits": {
+            "images": {
+              "resize": {
+                "jpegQuality": 80,
+                "maxBytes": 4718592,
+                "maxHeight": 2000,
+                "maxWidth": 2000
+              }
+            }
+          },
+          "maxTokens": 128000,
+          "name": "GPT-6.1 Terra Healthcare",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": "none",
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "_cfSync": true,
+          "api": "openai-responses",
+          "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
+          "compat": {
+            "supportsOpenAIGrammarTools": true,
+            "supportsStrictMode": true
+          },
+          "contextWindow": 1050000,
+          "cost": {
+            "cacheRead": 0.4,
+            "cacheWrite": 10,
+            "input": 8,
+            "output": 40,
+            "tiers": [
+              {
+                "cacheRead": 0.8,
+                "cacheWrite": 20,
+                "input": 16,
+                "inputTokensAbove": 272000,
+                "output": 60
+              }
+            ]
+          },
+          "id": "gpt-6.2-astra-healthcare",
+          "input": [
+            "text",
+            "image"
+          ],
+          "inputLimits": {
+            "images": {
+              "resize": {
+                "jpegQuality": 80,
+                "maxBytes": 4718592,
+                "maxHeight": 2000,
+                "maxWidth": 2000
+              }
+            }
+          },
+          "maxTokens": 128000,
+          "name": "GPT-6.2 Astra Healthcare",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "_cfSync": true,
+          "api": "openai-responses",
+          "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
+          "compat": {
+            "supportsOpenAIGrammarTools": true,
+            "supportsStrictMode": true
+          },
+          "contextWindow": 1050000,
+          "cost": {
+            "cacheRead": 0.1,
+            "cacheWrite": 2.5,
+            "input": 2,
+            "output": 10,
+            "tiers": [
+              {
+                "cacheRead": 0.2,
+                "cacheWrite": 5,
+                "input": 4,
+                "inputTokensAbove": 272000,
+                "output": 15
+              }
+            ]
+          },
+          "id": "gpt-6.2-sol-healthcare",
+          "input": [
+            "text",
+            "image"
+          ],
+          "inputLimits": {
+            "images": {
+              "resize": {
+                "jpegQuality": 80,
+                "maxBytes": 4718592,
+                "maxHeight": 2000,
+                "maxWidth": 2000
+              }
+            }
+          },
+          "maxTokens": 128000,
+          "name": "GPT-6.2 Sol Healthcare",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "_cfSync": true,
+          "api": "openai-responses",
+          "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai",
+          "compat": {
+            "supportsOpenAIGrammarTools": true,
+            "supportsStrictMode": true
+          },
+          "contextWindow": 1050000,
+          "cost": {
+            "cacheRead": 0.4,
+            "cacheWrite": 10,
+            "input": 8,
+            "output": 40,
+            "tiers": [
+              {
+                "cacheRead": 0.8,
+                "cacheWrite": 20,
+                "input": 16,
+                "inputTokensAbove": 272000,
+                "output": 60
+              }
+            ]
+          },
+          "id": "gpt-6.3-astra-healthcare",
+          "input": [
+            "text",
+            "image"
+          ],
+          "inputLimits": {
+            "images": {
+              "resize": {
+                "jpegQuality": 80,
+                "maxBytes": 4718592,
+                "maxHeight": 2000,
+                "maxWidth": 2000
+              }
+            }
+          },
+          "maxTokens": 128000,
+          "name": "GPT-6.3 Astra Healthcare",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "_cfSync": true,
+          "api": "anthropic-messages",
+          "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/anthropic",
+          "compat": {
+            "forceAdaptiveThinking": true,
+            "sendSessionAffinityHeaders": true,
+            "supportsTemperature": false
+          },
+          "contextWindow": 1000000,
+          "cost": {
+            "cacheRead": 0.2,
+            "cacheWrite": 5,
+            "input": 4,
+            "output": 20
+          },
+          "id": "claude-opus-5-6",
+          "input": [
+            "text",
+            "image"
+          ],
+          "inputLimits": {
+            "images": {
+              "resize": {
+                "jpegQuality": 80,
+                "maxBytes": 4718592,
+                "maxHeight": 2000,
+                "maxWidth": 2000
+              }
+            }
+          },
+          "maxTokens": 128000,
+          "name": "Claude Opus 5.6",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "max": "max",
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "_cfSync": true,
+          "api": "anthropic-messages",
+          "baseUrl": "https://gateway.ai.cloudflare.com/v1/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/anthropic",
+          "compat": {
+            "forceAdaptiveThinking": true,
+            "sendSessionAffinityHeaders": true,
+            "supportsTemperature": false
+          },
+          "contextWindow": 1000000,
+          "cost": {
+            "cacheRead": 0.1,
+            "cacheWrite": 2.5,
+            "input": 2,
+            "output": 10
+          },
+          "id": "claude-sonnet-5-6",
+          "input": [
+            "text",
+            "image"
+          ],
+          "inputLimits": {
+            "images": {
+              "resize": {
+                "jpegQuality": 80,
+                "maxBytes": 4718592,
+                "maxHeight": 2000,
+                "maxWidth": 2000
+              }
+            }
+          },
+          "maxTokens": 128000,
+          "name": "Claude Sonnet 5.6",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "max": "max",
+            "off": null,
+            "xhigh": "xhigh"
           }
         }
       ]
@@ -526,37 +885,6 @@
           },
           "maxTokens": 65536,
           "name": "Deep Research Preview (Apr-21-2026)",
-          "reasoning": true
-        },
-        {
-          "_cfSync": true,
-          "api": "google-generative-ai",
-          "contextWindow": 128000,
-          "cost": {
-            "cacheRead": 0,
-            "cacheWrite": 0,
-            "input": 1.25,
-            "output": 10
-          },
-          "id": "gemini-2.5-computer-use-preview-10-2025",
-          "input": [
-            "text",
-            "image"
-          ],
-          "inputLimits": {
-            "images": {
-              "maxPerRequest": 3600,
-              "resize": {
-                "jpegQuality": 80,
-                "maxBytes": 4718592,
-                "maxHeight": 2000,
-                "maxWidth": 2000
-              }
-            },
-            "maxRequestBytes": 20971520
-          },
-          "maxTokens": 64000,
-          "name": "Gemini 2.5 Computer Use Preview 10-2025",
           "reasoning": true
         },
         {
@@ -730,46 +1058,6 @@
           },
           "maxTokens": 65536,
           "name": "Gemini 3.1 Flash Lite",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "high": "high",
-            "low": "low",
-            "max": null,
-            "medium": "medium",
-            "minimal": "minimal",
-            "off": null,
-            "xhigh": null
-          }
-        },
-        {
-          "_cfSync": true,
-          "api": "google-generative-ai",
-          "contextWindow": 1048576,
-          "cost": {
-            "cacheRead": 0.025,
-            "cacheWrite": 0,
-            "input": 0.25,
-            "output": 1.5
-          },
-          "id": "gemini-3.1-flash-lite-preview",
-          "input": [
-            "text",
-            "image"
-          ],
-          "inputLimits": {
-            "images": {
-              "maxPerRequest": 3600,
-              "resize": {
-                "jpegQuality": 80,
-                "maxBytes": 4718592,
-                "maxHeight": 2000,
-                "maxWidth": 2000
-              }
-            },
-            "maxRequestBytes": 20971520
-          },
-          "maxTokens": 65536,
-          "name": "Gemini 3.1 Flash Lite Preview",
           "reasoning": true,
           "thinkingLevelMap": {
             "high": "high",
