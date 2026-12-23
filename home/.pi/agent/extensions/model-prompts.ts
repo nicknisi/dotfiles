@@ -1,7 +1,15 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
+
+function resolveAgentDir(): string {
+  const envDir = process.env.PI_CODING_AGENT_DIR;
+  if (!envDir) return join(homedir(), ".pi", "agent");
+  if (envDir === "~") return homedir();
+  if (envDir.startsWith("~/")) return join(homedir(), envDir.slice(2));
+  return envDir;
+}
 
 export interface PromptRule {
   file: string;
@@ -127,7 +135,7 @@ export function matchPromptRule(
 }
 
 export default function modelPromptsExtension(pi: ExtensionAPI): void {
-  const promptsDir = () => join(getAgentDir(), "model-prompts");
+  const promptsDir = () => join(resolveAgentDir(), "model-prompts");
   let rules: PromptRule[] = loadPromptRules(promptsDir());
 
   pi.on("session_start", () => {

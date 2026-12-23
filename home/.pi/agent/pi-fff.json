@@ -1,3 +1,5 @@
 {
-  "mode": "override"
+  "mode": "override",
+  "enableHomeDirScanning": false,
+  "enableFsRootScanning": false
 }
