@@ -37,6 +37,7 @@ Completion criterion: `bin/pi-cf-models` synced cleanly and every rule-based ext
 Read `home/.pi/agent/APPEND_SYSTEM.md` and every file in `home/.pi/agent/model-prompts/`.
 
 - Keep `home/.pi/agent/APPEND_SYSTEM.md` strictly model-agnostic (operating discipline, writing style, git/PR workflow). Move any model-specific workaround discovered there into `home/.pi/agent/model-prompts/`.
+- Triage hard rules (`never`, `always`, `must`, `don't`) across `APPEND_SYSTEM.md`, `model-prompts/`, and active project `AGENTS.md`/`CLAUDE.md` files: classify each into deny rule, hook, CI check, or prose-only judgment call, remove all-caps emphasis, make sure every kept rule states *why* it exists, and report any non-negotiable prose rules that should move into deterministic enforcement.
 - Check whether existing `model-prompts/*.md` rules conflict with the new model's playbook or became no-ops that the new model follows by default.
 - Write or update a targeted overlay in `home/.pi/agent/model-prompts/<name>.md` (with `match:` frontmatter when one playbook spans sibling models like `[claude-opus-5-6, claude-sonnet-5-6]`). Remember that `extensions/model-prompts.ts` injects only the **single most specific** matching file, so a release-specific file cleanly supersedes older family rules without stacking sediment.
 - Keep overlay files terse (only positive, behavioral directives proven to change output versus the model's default). Skip creating a file when the release introduces no actionable prompt delta.
