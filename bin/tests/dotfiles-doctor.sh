@@ -7,7 +7,7 @@ export HOME="$tmp/home" PATH="$tmp/bin:$PATH" GIT_CONFIG_NOSYSTEM=1
 repo="$tmp/repo"
 mkdir -p "$tmp/bin" "$repo/bin" "$repo/home/.pi/agent" "$repo/config/omniwm/shell/themes" "$repo/config/rex" "$HOME/.config"
 cp "$root/bin/"{dotfiles-doctor,pi-doctor} "$repo/bin/"
-echo '{}' >"$repo/home/.pi/agent/settings.json"
+echo '{"extensions":["-builtin:tool-search"]}' >"$repo/home/.pi/agent/settings.json"
 echo custom >"$repo/config/omniwm/shell/themes/dotfiles.luau"
 echo local >"$repo/config/rex/init.lua"
 ln -s "$repo/home/.pi" "$HOME/.pi"

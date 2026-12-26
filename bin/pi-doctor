@@ -16,7 +16,7 @@ FILE="${1:-$DOTFILES/home/.pi/agent/settings.json}"   # what ~/.pi/agent/setting
 [ -f "$FILE" ] || { echo "pi-doctor: no $FILE" >&2; exit 1; }
 
 jq -r '
-  def local: strings | select(test("^(npm:|git:|https?://)") | not);
+  def local: strings | select(test("^(npm:|git:|https?://|[+!-]?builtin:)") | not);
   def sources: (.packages // [])[] | (if type == "object" then .source else . end);
   (sources | local | "packages\t" + .),
   ((.extensions // [])[] | local | "extensions\t" + .),

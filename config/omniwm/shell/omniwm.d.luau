@@ -282,6 +282,7 @@ export type BarDrag = {
 export type Bar = {
     monitor: string,
     monitorId: string,
+    scale: number,
     island: "all" | "active" | "secondary",
     drag: BarDrag?,
     badges: "off" | "dot" | "text",
@@ -1048,6 +1049,7 @@ export type TextProps = Props & {
     read size: number?,
     read weight: Weight?,
     read lines: number?,
+    read fontSmoothing: boolean?,
     read color: Color?,
     read reserve: string?,
 }

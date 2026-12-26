@@ -62,6 +62,12 @@
       "args": [
         "serve"
       ]
+    },
+    "nurb": {
+      "url": "http://127.0.0.1:7373/mcp",
+      "headers": {
+        "Authorization": "Bearer zA8NEW2D0QU7Yax7DKDqkOAnHtPflRYL"
+      }
     }
   }
 }

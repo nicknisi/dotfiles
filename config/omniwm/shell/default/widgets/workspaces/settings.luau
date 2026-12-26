@@ -14,6 +14,11 @@ return {
             title = "Compact workspace groups",
             default = false,
         },
+        hideInactiveIcons = {
+            type = "boolean",
+            title = "Hide icons on inactive workspaces",
+            default = false,
+        },
         occupiedBackground = {
             type = "boolean",
             title = "Highlight occupied workspaces",

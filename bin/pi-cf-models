@@ -103,7 +103,12 @@ if (!policyOnly) {
     if (!up.baseUrl) return { ...rest, _cfSync: true }; // custom provider supplies baseUrl
     const siblings = builtin.filter((b) => b.api === m.api);
     const entry = pick(rest, shapeOf(siblings));
-    entry.compat = { ...entry.compat, ...forcedCompat(siblings) };
+    entry.compat = {
+      ...entry.compat,
+      ...forcedCompat(siblings),
+      // Pi's gateway catalog omits supportsMidConvoEffort; without it Anthropic 400s on post-compaction thinking blocks.
+      ...(m.api === "anthropic-messages" && m.compat?.supportsMidConvoEffort === true && { supportsMidConvoEffort: true }),
+    };
     return { ...entry, baseUrl: up.baseUrl, _cfSync: true };
   };
 
@@ -150,7 +155,14 @@ const minTierCliff = (model) => {
   return cliffs.length > 0 ? Math.min(...cliffs) : undefined;
 };
 
+const anthropicMidConvoIds = new Set(
+  (store.anthropic?.models ?? [])
+    .filter((m) => m.compat?.supportsMidConvoEffort === true)
+    .map((m) => m.id),
+);
+
 const windowChanges = [];
+const compatChanges = [];
 const compactionOverrides = {};
 
 for (const provider of POLICY_PROVIDERS) {
@@ -163,6 +175,23 @@ for (const provider of POLICY_PROVIDERS) {
 
   for (const [id, model] of combined) {
     if (isSnapshot(id) || isNonChatNoise(id)) continue;
+
+    if (
+      provider === "cloudflare-ai-gateway" &&
+      (model.api ?? "anthropic-messages") === "anthropic-messages" &&
+      anthropicMidConvoIds.has(id) &&
+      model.compat?.supportsMidConvoEffort !== true
+    ) {
+      const prov = (config.providers[provider] ??= {});
+      prov.modelOverrides ??= {};
+      const prev = prov.modelOverrides[id]?.compat?.supportsMidConvoEffort;
+      prov.modelOverrides[id] = {
+        ...prov.modelOverrides[id],
+        compat: { ...prov.modelOverrides[id]?.compat, supportsMidConvoEffort: true },
+      };
+      if (prev !== true) compatChanges.push(`${provider}/${id}: supportsMidConvoEffort=true`);
+    }
+
     const ctx = model.contextWindow;
     if (typeof ctx !== "number" || !Number.isFinite(ctx)) continue;
 
@@ -227,9 +256,10 @@ if (existsSync(settingsPath)) {
 }
 
 console.log(
-  `policy: ${Object.keys(compactionOverrides).length} compaction overrides (${compactionDiff} changed), ${windowChanges.length} contextWindow updates`,
+  `policy: ${Object.keys(compactionOverrides).length} compaction overrides (${compactionDiff} changed), ${windowChanges.length} contextWindow updates, ${compatChanges.length} compat updates`,
 );
 for (const line of windowChanges) console.log(`  window ${line}`);
+for (const line of compatChanges) console.log(`  compat ${line}`);
 
 if (dryRun) {
   console.log("\n--dry-run: models.json and settings.json not written");

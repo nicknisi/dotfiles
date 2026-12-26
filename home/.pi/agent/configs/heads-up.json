@@ -1,4 +1,4 @@
 {
   "shortcut": "ctrl+shift+h",
-  "model": "anthropic/claude-sonnet-5"
+  "model": "anthropic/claude-sonnet-5-6"
 }

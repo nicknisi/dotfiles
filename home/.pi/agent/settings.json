@@ -195,6 +195,9 @@
       "cloudflare-google/gemini-4-neon": {
         "reserveTokens": 448576
       },
+      "cloudflare-google/gemini-helium": {
+        "reserveTokens": 448576
+      },
       "openai-codex/gpt-5.6-luna": {
         "reserveTokens": 64000
       },
@@ -240,11 +243,19 @@
   ],
   "editorPaddingX": 1,
   "hideThinkingBlock": false,
+  "markdown": {
+    "showLinkUrls": true
+  },
   "outputPad": 1,
   "packages": [
     "../../Developer/karen",
     "../../Developer/riker-live/packages/riker",
-    "git:github.com/DietrichGebert/ponytail",
+    {
+      "source": "git:github.com/DietrichGebert/ponytail",
+      "skills": [
+        "skills/ponytail"
+      ]
+    },
     "npm:@ff-labs/pi-fff",
     "npm:@injaneity/pi-computer-use",
     "npm:@jordyvanvorselen/pi-monitor",
@@ -298,5 +309,6 @@
   "warnings": {
     "anthropicExtraUsage": false
   },
-  "radiusIntroShown": true
+  "radiusIntroShown": true,
+  "deviceId": "fa4c10b1-7e53-4348-bc6a-ba3d061bcc63"
 }

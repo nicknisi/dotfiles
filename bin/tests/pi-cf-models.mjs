@@ -119,3 +119,97 @@ test("pi-cf-models --policy-only derives window and compaction budgets from cata
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("pi-cf-models --policy-only enables supportsMidConvoEffort for Cloudflare gateway Anthropic models", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-cf-models-compat-test-"));
+  try {
+    writeFileSync(
+      join(dir, "models-store.json"),
+      JSON.stringify({
+        anthropic: {
+          models: [
+            {
+              id: "claude-opus-5-6",
+              api: "anthropic-messages",
+              contextWindow: 1_000_000,
+              cost: {},
+              compat: { forceAdaptiveThinking: true, supportsMidConvoEffort: true },
+            },
+            {
+              id: "claude-fable-5-2",
+              api: "anthropic-messages",
+              contextWindow: 1_000_000,
+              cost: {},
+              compat: { forceAdaptiveThinking: true, supportsMidConvoEffort: true },
+            },
+            {
+              id: "claude-opus-4-6",
+              api: "anthropic-messages",
+              contextWindow: 1_000_000,
+              cost: {},
+              compat: { forceAdaptiveThinking: true },
+            },
+          ],
+        },
+        "cloudflare-ai-gateway": {
+          models: [
+            {
+              id: "claude-opus-5-6",
+              api: "anthropic-messages",
+              contextWindow: 1_000_000,
+              cost: {},
+              compat: { forceAdaptiveThinking: true, sendSessionAffinityHeaders: true },
+            },
+            {
+              id: "claude-fable-5-2",
+              api: "anthropic-messages",
+              contextWindow: 1_000_000,
+              cost: {},
+              compat: { forceAdaptiveThinking: true, sendSessionAffinityHeaders: true },
+            },
+            {
+              id: "claude-opus-4-6",
+              api: "anthropic-messages",
+              contextWindow: 1_000_000,
+              cost: {},
+              compat: { forceAdaptiveThinking: true, sendSessionAffinityHeaders: true },
+            },
+          ],
+        },
+      }),
+    );
+    writeFileSync(
+      join(dir, "models.json"),
+      JSON.stringify({
+        providers: {
+          "cloudflare-ai-gateway": {
+            models: [
+              // Hand-written entry already carries supportsMidConvoEffort -> no duplicate override needed
+              {
+                id: "claude-fable-5-2",
+                api: "anthropic-messages",
+                contextWindow: 1_000_000,
+                cost: {},
+                compat: { forceAdaptiveThinking: true, sendSessionAffinityHeaders: true, supportsMidConvoEffort: true },
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    execFileSync(process.execPath, [SCRIPT, "--policy-only"], {
+      env: { ...process.env, PI_CODING_AGENT_DIR: dir },
+      encoding: "utf8",
+    });
+
+    const models = JSON.parse(readFileSync(join(dir, "models.json"), "utf8"));
+    assert.deepEqual(models.providers["cloudflare-ai-gateway"].modelOverrides["claude-opus-5-6"], {
+      compat: { supportsMidConvoEffort: true },
+    });
+    assert.equal(models.providers["cloudflare-ai-gateway"].modelOverrides["claude-fable-5-2"], undefined);
+    assert.equal(models.providers["cloudflare-ai-gateway"].modelOverrides["claude-opus-4-6"], undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

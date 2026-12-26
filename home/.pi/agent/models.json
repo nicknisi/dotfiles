@@ -2,6 +2,41 @@
   "providers": {
     "cloudflare-ai-gateway": {
       "modelOverrides": {
+        "claude-fable-5-1": {
+          "compat": {
+            "supportsMidConvoEffort": true
+          }
+        },
+        "claude-haiku-5-5": {
+          "compat": {
+            "supportsMidConvoEffort": true
+          }
+        },
+        "claude-opus-5": {
+          "compat": {
+            "supportsMidConvoEffort": true
+          }
+        },
+        "claude-opus-5-5": {
+          "compat": {
+            "supportsMidConvoEffort": true
+          }
+        },
+        "claude-opus-5-6": {
+          "compat": {
+            "supportsMidConvoEffort": true
+          }
+        },
+        "claude-sonnet-5-5": {
+          "compat": {
+            "supportsMidConvoEffort": true
+          }
+        },
+        "claude-sonnet-5-6": {
+          "compat": {
+            "supportsMidConvoEffort": true
+          }
+        },
         "gpt-5.6-luna": {
           "contextWindow": 320000
         },
@@ -1490,12 +1525,17 @@
         {
           "_cfSync": true,
           "api": "google-generative-ai",
+          "compat": {
+            "requiresToolCallId": true,
+            "supportsStrictMode": true,
+            "thinkingConfig": "level"
+          },
           "contextWindow": 1048576,
           "cost": {
             "cacheRead": 0.15,
             "cacheWrite": 0,
             "input": 1.5,
-            "output": 9
+            "output": 7.5
           },
           "id": "gemini-flash-latest",
           "input": [
@@ -1522,7 +1562,7 @@
             "low": "low",
             "max": null,
             "medium": "medium",
-            "minimal": "minimal",
+            "minimal": null,
             "off": null,
             "xhigh": null
           }
@@ -1530,12 +1570,17 @@
         {
           "_cfSync": true,
           "api": "google-generative-ai",
+          "compat": {
+            "requiresToolCallId": true,
+            "supportsStrictMode": true,
+            "thinkingConfig": "level"
+          },
           "contextWindow": 1048576,
           "cost": {
-            "cacheRead": 0.025,
+            "cacheRead": 0.03,
             "cacheWrite": 0,
-            "input": 0.25,
-            "output": 1.5
+            "input": 0.3,
+            "output": 2.5
           },
           "id": "gemini-flash-lite-latest",
           "input": [
@@ -1570,6 +1615,56 @@
         {
           "_cfSync": true,
           "api": "google-generative-ai",
+          "compat": {
+            "requiresToolCallId": true,
+            "supportsStrictMode": true,
+            "thinkingConfig": "level"
+          },
+          "contextWindow": 1048576,
+          "cost": {
+            "cacheRead": 0.075,
+            "cacheWrite": 0,
+            "input": 1.5,
+            "output": 7.5
+          },
+          "id": "gemini-helium",
+          "input": [
+            "text",
+            "image"
+          ],
+          "inputLimits": {
+            "images": {
+              "maxPerRequest": 3600,
+              "resize": {
+                "jpegQuality": 80,
+                "maxBytes": 4718592,
+                "maxHeight": 2000,
+                "maxWidth": 2000
+              }
+            },
+            "maxRequestBytes": 20971520
+          },
+          "maxTokens": 65536,
+          "name": "Gemini Helium",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": null,
+            "medium": "medium",
+            "minimal": "minimal",
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "_cfSync": true,
+          "api": "google-generative-ai",
+          "compat": {
+            "requiresToolCallId": true,
+            "supportsStrictMode": true,
+            "thinkingConfig": "level"
+          },
           "contextWindow": 1048576,
           "cost": {
             "cacheRead": 0.2,

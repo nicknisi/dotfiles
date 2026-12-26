@@ -10,6 +10,8 @@
       "cloudflare-ai-gateway/claude-opus-5",
       "cloudflare-ai-gateway/claude-opus-5-6",
       "cloudflare-ai-gateway/claude-sonnet-5",
+      "anthropic/claude-opus-5-6",
+      "anthropic/claude-sonnet-5-6",
       "anthropic/claude-sonnet-5",
       "cloudflare-ai-gateway/workers-ai/@cf/zai-org/glm-5.3",
       "cloudflare-ai-gateway/workers-ai/@cf/zai-org/glm-5.3-flash",
@@ -17,6 +19,7 @@
       "cloudflare-ai-gateway/workers-ai/@cf/deepseek-ai/deepseek-v4-pro-0813",
       "anthropic/claude-opus-5-5",
       "cloudflare-google/gemini-4-neon",
+      "cloudflare-google/gemini-helium",
       "cloudflare-ai-gateway/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast"
     ],
     "personal": [

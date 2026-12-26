@@ -45,6 +45,7 @@ export type OmniWMSettings = {
     appearance: {
         tabRailAppIcons: boolean?,
         tabRailMode: ("reserved" | "overlay" | "hidden")?,
+        tabRailPosition: ("left" | "top")?,
     }?,
     borders: {
         aboveWindows: boolean?,
@@ -143,6 +144,7 @@ export type OmniWMSettings = {
     dwindle: {
         defaultSplitRatio: number?,
         moveToRootStable: boolean?,
+        resizeStepPercent: number?,
         singleWindowFit: string?,
         smartSplit: boolean?,
         splitWidthMultiplier: number?,
@@ -176,6 +178,7 @@ export type OmniWMSettings = {
         animationSpeed: number?,
         animationsEnabled: boolean?,
         defaultLayoutType: ("default" | "niri" | "dwindle")?,
+        externalClaimsEnabled: boolean?,
         focusBorderFadeIn: boolean?,
         focusBorderFadeInDuration: number?,
         hotkeysEnabled: boolean?,
@@ -187,14 +190,17 @@ export type OmniWMSettings = {
         showSecureInputExplanation: boolean?,
         slideWorkspaceSwitches: boolean?,
         systemHyperTrigger: string?,
+        tileSettingsWindow: boolean?,
         updateChecksEnabled: boolean?,
         workspaceAutoBackAndForth: boolean?,
+        workspaceSlideDirection: ("swipe" | "horizontal" | "vertical")?,
         workspaceSwitchWrapAround: boolean?,
     }?,
     gestures: {
         dwindleGroupDragAcrossDisplays: ("group" | "window")?,
         fingerCount: number?,
         invertDirection: boolean?,
+        mouseMoveModifier: ("off" | "option" | "control" | "command" | "shift" | "controlOption" | "optionCommand" | "optionShift" | "controlCommand" | "controlShift" | "commandShift" | "controlOptionCommand" | "controlOptionShift" | "optionCommandShift" | "controlCommandShift" | "controlOptionCommandShift")?,
         mouseResizeModifier: ("off" | "option" | "control" | "command" | "shift" | "controlOption" | "optionCommand" | "optionShift" | "controlCommand" | "controlShift" | "commandShift" | "controlOptionCommand" | "controlOptionShift" | "optionCommandShift" | "controlCommandShift" | "controlOptionCommandShift")?,
         mouseWheelSensitivity: number?,
         overviewGestureEnabled: boolean?,
@@ -462,6 +468,7 @@ export type OmniWMSettings = {
         mode: ("macOS" | "custom")?,
     }?,
     scratchpads: {
+        autoHide: boolean?,
         labels: { [string]: string }?,
     }?,
     shellPermissions: {
@@ -494,9 +501,12 @@ export type OmniWMSettings = {
     }?,
     statusBar: {
         enabled: boolean?,
+        pillStyle: boolean?,
+        showAllMonitors: boolean?,
         showAppNames: boolean?,
         showIcon: boolean?,
         showLayout: boolean?,
+        showStateBadges: boolean?,
         showWorkspaceName: boolean?,
         useWorkspaceId: boolean?,
     }?,
@@ -883,6 +893,9 @@ export type ConfigCommands = {
     read resizeFocused: (resize_operation: "grow" | "shrink") -> ConfigAction,
     read scratchpad: ((word2: "assign", scratchpad_index: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | number) -> ConfigAction)
         & ((word2: "toggle", scratchpad_index: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | number) -> ConfigAction),
+    read setCenterFocusedColumn: ((word2: "always") -> ConfigAction)
+        & ((word2: "never") -> ConfigAction)
+        & ((word2: "on-overflow") -> ConfigAction),
     read setContainerPrimarySpan: (size_change: string) -> ConfigAction,
     read setInactiveDimming: ((word2: "direction", dimming_direction: "dark" | "light") -> ConfigAction)
         & ((word2: "strength", dimming_strength: number) -> ConfigAction)
