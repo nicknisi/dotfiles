@@ -175,7 +175,8 @@ git:
     - master
     - main
   # Prefix to use when skipping hooks. E.g. if set to 'WIP', then pre-commit hooks will be skipped when the commit message starts with 'WIP'
-  skipHookPrefix: WIP
+  skipHookPrefixes:
+    - WIP
   # If true, periodically fetch from remote
   autoFetch: true
   # If true, periodically refresh files and submodules
@@ -188,7 +189,9 @@ git:
   # won't do either of these things.
   autoStageResolvedConflicts: true
   # Command used when displaying the current branch git log in the main window
-  branchLogCmd: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
+  branchLogs:
+    - customLogCommand: git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty=medium {{branchName}} --
+    - {}
   # If true, do not spawn a separate process when using GPG
   overrideGpg: false
   # If true, do not allow force pushes
@@ -224,8 +227,9 @@ git:
   # When copying commit hashes to the clipboard, truncate them to this
   # length. Set to 40 to disable truncation.
   truncateCopiedCommitHashesTo: 12
-  allBranchesLogCmds:
-    - git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium
+  allBranchesLogs:
+    - customLogCommand: git log --graph --all --color=always --abbrev-commit --decorate --date=relative  --pretty=medium
+    - {}
 # Periodic update checks
 update:
   # One of: 'prompt' (default) | 'background' | 'never'
@@ -297,30 +301,23 @@ promptToReturnFromSubprocess: true
 # Keybindings
 keybinding:
   universal:
-    quit: q
-    quit-alt1: <c-c>
+    quit: [q, <c-c>]
     return: <esc>
     quitWithoutChangingDirectory: Q
     togglePanel: <tab>
-    prevItem: <up>
-    nextItem: <down>
-    prevItem-alt: k
-    nextItem-alt: j
+    prevItem: [<up>, k]
+    nextItem: [<down>, j]
     prevPage: ","
     nextPage: .
     scrollLeft: H
     scrollRight: L
-    gotoTop: <
-    gotoBottom: ">"
+    gotoTop: [<, <home>]
+    gotoBottom: [">", <end>]
     toggleRangeSelect: v
     rangeSelectDown: <s-down>
     rangeSelectUp: <s-up>
-    prevBlock: <left>
-    nextBlock: <right>
-    prevBlock-alt: h
-    nextBlock-alt: l
-    nextBlock-alt2: <tab>
-    prevBlock-alt2: <backtab>
+    prevBlock: [<left>, h, <backtab>]
+    nextBlock: [<right>, l, <tab>]
     jumpToBlock:
       - "1"
       - "2"
@@ -335,17 +332,13 @@ keybinding:
     select: <space>
     goInto: <enter>
     confirm: <enter>
-    confirmInEditor: <a-enter>
+    confirmInEditor: [<a-enter>, <ctrl+s>]
     remove: d
     new: "n"
     edit: e
     openFile: o
-    scrollUpMain: <pgup>
-    scrollDownMain: <pgdown>
-    scrollUpMain-alt1: K
-    scrollDownMain-alt1: J
-    scrollUpMain-alt2: <c-u>
-    scrollDownMain-alt2: <c-d>
+    scrollUpMain: [<pgup>, K, <c-u>]
+    scrollDownMain: [<pgdown>, J, <c-d>]
     executeShellCommand: ":"
     createRebaseOptionsMenu: m
     # 'Files' appended for legacy reasons
@@ -361,8 +354,7 @@ keybinding:
     undo: z
     redo: <c-z>
     filteringMenu: <c-s>
-    diffingMenu: W
-    diffingMenu-alt: <c-e>
+    diffingMenu: [W, <c-e>]
     copyToClipboard: <c-o>
     openRecentRepos: <c-r>
     submitEditorText: <enter>
