@@ -1619,7 +1619,7 @@ local settings: OmniWMSettings = {
             id = "F7B01C71-DF14-48E6-A3D5-393CB2E1437C",
             monitorDisplayUUID = "045E2DB0-2674-4E51-A9E8-3F434E68FC5E",
             monitorName = "GSV HDMI2.1",
-            outerGapTop = 80,
+            outerGapTop = 12,
         },
         {
             id = "312F6305-C999-46C3-9DEF-B14171E962E3",
