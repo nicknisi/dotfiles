@@ -2,6 +2,11 @@
 # Install missing AUR packages and keep generated service links outside the repo.
 set -eu
 
+repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+if command -v blood >/dev/null 2>&1 || [ -x "$HOME/.blood/bin/blood" ]; then
+  sh "$repo/tools/build.sh"
+fi
+
 aur_missing=""
 for pkg in hex-bin yaru-icon-theme bibata-cursor-theme-bin; do
   pacman -Q "$pkg" >/dev/null 2>&1 || aur_missing="$aur_missing $pkg"

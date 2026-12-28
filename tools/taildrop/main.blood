@@ -1,0 +1,490 @@
+namespace taildrop
+
+pub extern service TdSys {
+    fn install_signals() -> () = "td_install_signals"
+    fn stopped() -> i32 = "td_stopped"
+    fn sleep_1s() -> () = "td_sleep_1s"
+    fn is_ipv6(@ptr s: [u8], len: i32) -> i32 = "td_is_ipv6"
+    fn errno_msg(errnum: i32, @ptr mut dst: [u8], cap: i32) -> i32 = "td_errno_msg"
+    fn check_readable_reg(@ptr path: [u8], len: i32, mut out_errno: i32) -> i32 = "td_check_readable_reg"
+    fn ensure_private_dir(@ptr path: [u8], len: i32, mut out_errno: i32) -> i32 = "td_ensure_private_dir"
+    fn open_lock(@ptr path: [u8], len: i32, mut out_fd: i32, mut out_errno: i32) -> i32 = "td_open_lock"
+    fn close_fd(fd: i32) -> () = "td_close_fd"
+    fn is_safe_staged(@ptr path: [u8], len: i32) -> i32 = "td_is_safe_staged"
+    fn publish_link(@ptr staged: [u8], s_len: i32, @ptr dest: [u8], d_len: i32, mut out_errno: i32) -> i32 = "td_publish_link"
+    fn getcwd(@ptr mut dst: [u8], cap: i32) -> i32 = "td_getcwd"
+    fn run_tailscale(@ptr packed: [u8], len: i32, mut out_err: u64) -> i32 = "td_run_tailscale"
+    fn buf_len(h: u64) -> i64 = "td_buf_len"
+    fn buf_copy(h: u64, @ptr mut dst: [u8], cap: i64) -> i64 = "td_buf_copy"
+    fn buf_free(h: u64) -> () = "td_buf_free"
+    fn spawn_notify(@ptr packed: [u8], len: i32, @ptr open_path: [u8], open_len: i32) -> () = "td_spawn_notify"
+}
+
+@derive(Show)
+pub struct TdError {
+    pub message: str,
+}
+
+priv fn errno_str(errnum: i32) -> str needs { TdSys } {
+    let buf: Vec<u8> = Vec.filled(256u64, 0u8)
+    let n = TdSys.errno_msg(errnum, mut buf.items.slice_mut(0u64, 256u64), 256i32)
+    if n <= 0i32 { return "errno ${errnum}" }
+    std.text.from_utf8_slice(buf.view_of()[0u64..n.to_u64()]) ?? "errno ${errnum}"
+}
+
+priv fn write_stdout_line(s: str) needs { std.sys.Stdio } {
+    let line = "${s}\n"
+    let _ = try { std.sys.Stdio.write_out(std.bytes.of_str(line).view_of())? } catch { std.sys.IoError { .. } => () }
+}
+
+priv fn fail_msg(msg: str, code: u8) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(msg)
+    code
+}
+
+priv fn html_escape(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for b in std.bytes.of_str(s) {
+        if b == 38u8 { out.push_str("&amp;") }
+        else if b == 60u8 { out.push_str("&lt;") }
+        else if b == 62u8 { out.push_str("&gt;") }
+        else if b == 34u8 { out.push_str("&quot;") }
+        else if b == 39u8 { out.push_str("&#x27;") }
+        else { out.push_byte(b) }
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn lower_ascii(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for b in std.bytes.of_str(s) {
+        if b >= 65u8 && b <= 90u8 { out.push_byte(b + 32u8) }
+        else { out.push_byte(b) }
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn is_image_path(path: str) -> bool {
+    let lp = lower_ascii(path)
+    lp.ends_with(".png") || lp.ends_with(".jpg") || lp.ends_with(".jpeg") || lp.ends_with(".gif")
+        || lp.ends_with(".webp") || lp.ends_with(".avif") || lp.ends_with(".bmp")
+        || lp.ends_with(".tif") || lp.ends_with(".tiff")
+}
+
+priv fn pack_args(args: [str]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for a in args {
+        out.push_str(a)
+        out.push_byte(0u8)
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+priv fn notify(title: str, body: str, path: Option<str>, critical: bool) needs { TdSys } {
+    let esc_title = html_escape(title)
+    let esc_body = html_escape(body)
+    let args: Vec<str> = []
+    if critical {
+        args.push("-u")
+        args.push("critical")
+    }
+    match path {
+        .Some(p) if is_image_path(p) => {
+            args.push("-i")
+            args.push(p.clone())
+        }
+        _ => {
+            args.push("-i")
+            args.push("document-send")
+        }
+    }
+    let open_p = match path {
+        .Some(p) => {
+            args.push("--action=open=Open")
+            args.push("--wait")
+            args.push("--")
+            args.push(esc_title)
+            args.push(esc_body)
+            p.clone()
+        }
+        .None => {
+            args.push("--")
+            args.push(esc_title)
+            args.push(esc_body)
+            ""
+        }
+    }
+    let packed = pack_args(args.view_of())
+    let op_bytes = std.bytes.of_str(open_p)
+    TdSys.spawn_notify(packed.view_of(), packed.len().to_i32(), op_bytes.view_of(), op_bytes.len().to_i32())
+}
+
+pub fn target_arg(target: str) -> str needs { TdSys } fails { TdError } {
+    if target.is_empty() || target.starts_with("-") {
+        fail TdError { message: "unsafe target" }
+    }
+    let bytes = std.bytes.of_str(target)
+    for b in bytes {
+        if b < 32u8 || b == 127u8 {
+            fail TdError { message: "unsafe target" }
+        }
+    }
+    if target.contains(":") {
+        if TdSys.is_ipv6(bytes.view_of(), bytes.len().to_i32()) == 0i32 {
+            fail TdError { message: "unsafe target" }
+        }
+        return "[${target}]:"
+    }
+    for b in bytes {
+        let ok = (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+            || (b >= 48u8 && b <= 57u8) || b == 95u8 || b == 46u8 || b == 45u8
+        if !ok {
+            fail TdError { message: "unsafe target" }
+        }
+    }
+    "${target}:"
+}
+
+priv fn run_tailscale(args: [str]) -> (i32, str) needs { TdSys } {
+    let packed = pack_args(args)
+    let err_h: u64 = 0u64
+    let rc = TdSys.run_tailscale(packed.view_of(), packed.len().to_i32(), mut err_h)
+    if err_h == 0u64 { return (rc, "") }
+    defer TdSys.buf_free(err_h)
+    let len = TdSys.buf_len(err_h)
+    if len <= 0i64 { return (rc, "") }
+    let buf: Vec<u8> = Vec.filled(len.to_u64(), 0u8)
+    let copied = TdSys.buf_copy(err_h, mut buf.items.slice_mut(0u64, len.to_u64()), len)
+    if copied <= 0i64 { return (rc, "") }
+    let text = std.text.from_utf8_slice(buf.view_of()[0u64..copied.to_u64()]) ?? ""
+    (rc, text)
+}
+
+priv fn emit_event_ready(directory: str) needs { std.sys.Stdio } {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"event\":\"ready\",\"directory\":")
+    std.json.push_str(mut out, directory)
+    out.push_byte(125u8)
+    write_stdout_line(out.to_str() ?? "{}")
+}
+
+priv fn emit_event_received(path: str) needs { std.sys.Stdio } {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"event\":\"received\",\"path\":")
+    std.json.push_str(mut out, path)
+    out.push_byte(125u8)
+    write_stdout_line(out.to_str() ?? "{}")
+}
+
+priv fn emit_event_error(message: str) needs { std.sys.Stdio } {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"event\":\"error\",\"message\":")
+    std.json.push_str(mut out, message)
+    out.push_byte(125u8)
+    write_stdout_line(out.to_str() ?? "{}")
+}
+
+priv fn emit_event_sent(target: str, files: [str]) needs { std.sys.Stdio } {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"event\":\"sent\",\"target\":")
+    std.json.push_str(mut out, target)
+    out.push_str(",\"files\":[")
+    for i in 0u64..files.len() {
+        if i > 0u64 { out.push_byte(44u8) }
+        std.json.push_str(mut out, files[i])
+    }
+    out.push_str("]}")
+    write_stdout_line(out.to_str() ?? "{}")
+}
+
+priv fn basename_of(path: str) -> str {
+    let bytes = std.bytes.of_str(path)
+    let last: Option<u64> = .None
+    for i in 0u64..bytes.len() {
+        if bytes[i] == 47u8 { last = .Some(i) }
+    }
+    match last {
+        .Some(pos) => path[(pos + 1u64)..bytes.len()].clone(),
+        .None => path.clone(),
+    }
+}
+
+pub fn splitext(name: str) -> (str, str) {
+    // Matches Python os.path.splitext on a basename: leading dots don't start an extension.
+    let bytes = std.bytes.of_str(name)
+    let len = bytes.len()
+    let dot: Option<u64> = .None
+    for i in 0u64..len {
+        if bytes[i] == 46u8 { dot = .Some(i) }
+    }
+    let .Some(d) = dot else { return (name.clone(), "") }
+    // Check if everything before d is also '.' (e.g. ".bashrc" or "..foo")
+    let has_non_dot = false
+    for i in 0u64..d {
+        if bytes[i] != 46u8 {
+            has_non_dot = true
+            break
+        }
+    }
+    if !has_non_dot {
+        return (name.clone(), "")
+    }
+    (name[0u64..d].clone(), name[d..len].clone())
+}
+
+priv fn expand_abspath(raw: str, home: str) -> str needs { TdSys } {
+    let expanded = if raw == "~" {
+        home.clone()
+    } else if raw.starts_with("~/") {
+        let rest = raw[2u64..raw.len()].clone()
+        std.path.join(home, rest)
+    } else {
+        raw.clone()
+    }
+    let full = if expanded.starts_with("/") {
+        expanded
+    } else {
+        let buf: Vec<u8> = Vec.filled(4096u64, 0u8)
+        let n = TdSys.getcwd(mut buf.items.slice_mut(0u64, 4096u64), 4096i32)
+        let cwd = if n > 0i32 { std.text.from_utf8_slice(buf.view_of()[0u64..n.to_u64()]) ?? "." } else { "." }
+        std.path.join(cwd, expanded)
+    }
+    std.path.normalize(full)
+}
+
+priv fn default_dir(home: str) -> str needs { std.sys.Env, std.sys.Process } {
+    let cmd = std.sys.command("xdg-user-dir")
+    std.sys.arg(mut cmd, "DOWNLOAD")
+    std.sys.timeout(mut cmd, 2_000_000_000u64)
+    if (try { Option.Some(std.sys.Process.run_status(cmd)?) } catch { std.sys.IoError { .. } => .None }) is .Some(out) {
+        if out.status == (std.sys.Exit.Code { code: 0u8 }) {
+            let d = out.stdout.trim()
+            if !d.is_empty() { return d }
+        }
+    }
+    match std.sys.Env.var("XDG_DOWNLOAD_DIR") {
+        .Some(d) if !d.is_empty() => d,
+        _ => std.path.join(if home.is_empty() { "." } else { home }, "Downloads"),
+    }
+}
+
+priv fn ensure_private_dir(path: str) needs { TdSys } fails { TdError } {
+    let pb = std.bytes.of_str(path)
+    let errnum: i32 = 0i32
+    let rc = TdSys.ensure_private_dir(pb.view_of(), pb.len().to_i32(), mut errnum)
+    if rc == 0i32 { return }
+    if rc == -1i32 {
+        fail TdError { message: "${path}: not a private directory" }
+    }
+    fail TdError { message: "${path}: ${errno_str(errnum)}" }
+}
+
+priv fn safe_staged(staging: str, name: str) -> Option<str> needs { TdSys } {
+    if name.is_empty() || name == "." || name == ".." || name.contains("/") {
+        return .None
+    }
+    for b in std.bytes.of_str(name) {
+        if b == 0u8 { return .None }
+    }
+    let path = std.path.join(staging, name)
+    let pb = std.bytes.of_str(path)
+    if TdSys.is_safe_staged(pb.view_of(), pb.len().to_i32()) == 0i32 {
+        return .None
+    }
+    .Some(path)
+}
+
+priv fn publish_one(directory: str, staging: str, name: str) -> Option<str> needs { TdSys } fails { TdError } {
+    let .Some(staged) = safe_staged(staging, name) else { return .None }
+    let (base, ext) = splitext(name)
+    let sb = std.bytes.of_str(staged)
+    for i in 0u64..1000u64 {
+        let cand_name = if i == 0u64 { name.clone() } else { "${base}-${i}${ext}" }
+        let cand = std.path.join(directory, cand_name)
+        let cb = std.bytes.of_str(cand)
+        let errnum: i32 = 0i32
+        let rc = TdSys.publish_link(sb.view_of(), sb.len().to_i32(), cb.view_of(), cb.len().to_i32(), mut errnum)
+        if rc == 0i32 {
+            return .Some(cand)
+        }
+        if rc == 1i32 {
+            continue
+        }
+        fail TdError { message: "could not publish '${name}': ${errno_str(errnum)}" }
+    }
+    fail TdError { message: "could not publish '${name}': too many collisions" }
+}
+
+priv fn drain(directory: str, staging: str) -> bool needs { std.sys.Fs, std.sys.Stdio, TdSys } {
+    let entries = try {
+        std.sys.Fs.list(staging)?
+    } catch {
+        std.sys.IoError { .. } => return true
+    }
+    let ok = true
+    for entry in entries {
+        let res = try {
+            publish_one(directory, staging, entry.name)?
+        } catch {
+            TdError { message } => {
+                emit_event_error(message)
+                ok = false
+                continue
+            }
+        }
+        if res is .Some(path) {
+            let bn = basename_of(path)
+            notify("Received ${bn}", "Saved to ${directory}", .Some(path.clone()), false)
+            emit_event_received(path)
+        }
+    }
+    ok
+}
+
+priv fn cmd_send(argv: [str]) -> u8 needs { std.sys.Stdio, TdSys } {
+    if argv.len() < 2u64 {
+        return fail_msg("usage: taildrop send TARGET FILE...", 1u8)
+    }
+    let target = argv[0u64]
+    let dest = try {
+        target_arg(target)?
+    } catch {
+        TdError { message } => return fail_msg(message, 1u8)
+    }
+    let files: Vec<str> = []
+    for i in 1u64..argv.len() {
+        let p = argv[i]
+        let pb = std.bytes.of_str(p)
+        let errnum: i32 = 0i32
+        let rc = TdSys.check_readable_reg(pb.view_of(), pb.len().to_i32(), mut errnum)
+        if rc == -1i32 {
+            return fail_msg("${p}: ${errno_str(errnum)}", 1u8)
+        }
+        if rc == -2i32 {
+            return fail_msg("${p}: not a readable regular file", 1u8)
+        }
+        files.push(p.clone())
+    }
+    let ts_args: Vec<str> = ["file", "cp", "--update-interval=0", "--"]
+    for f in files { ts_args.push(f.clone()) }
+    ts_args.push(dest)
+    let (code, err) = run_tailscale(ts_args.view_of())
+    if code != 0i32 {
+        let trimmed = err.trim()
+        let msg = if trimmed.is_empty() { "Taildrop transfer failed" } else { trimmed }
+        std.sys.Stdio.eprintln(msg)
+        notify("Could not send to ${target}", msg, .None, true)
+        return if code > 0i32 && code <= 255i32 { code.to_u8() } else { 1u8 }
+    }
+    let count = files.len()
+    let plural = if count == 1u64 { "" } else { "s" }
+    notify("Sent to ${target}", "${count} file${plural}", .None, false)
+    emit_event_sent(target, files.view_of())
+    0u8
+}
+
+priv fn cmd_receive(argv: [str]) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, TdSys } {
+    let once = false
+    let pos: u64 = 0u64
+    if !argv.is_empty() && argv[0u64] == "--once" {
+        once = true
+        pos = 1u64
+    }
+    if argv.len() - pos > 1u64 {
+        return fail_msg("usage: taildrop receive [--once] [DIRECTORY]", 1u8)
+    }
+    let home = std.sys.Env.var("HOME") ?? ""
+    let raw_dir = if pos < argv.len() { argv[pos].clone() } else { default_dir(home) }
+    let directory = expand_abspath(raw_dir, home)
+    let staging = std.path.join(directory, ".taildrop")
+
+    try {
+        std.sys.Fs.make_dir_all(directory)?
+    } catch {
+        std.sys.IoError { kind, .. } => return fail_msg("${directory}: ${kind.message()}", 1u8)
+    }
+    try {
+        ensure_private_dir(staging)?
+    } catch {
+        TdError { message } => return fail_msg(message, 1u8)
+    }
+    let runtime_base = match std.sys.Env.var("XDG_RUNTIME_DIR") {
+        .Some(v) if !v.is_empty() => v,
+        _ => expand_abspath("~/.cache", home),
+    }
+    let lockdir = std.path.join(runtime_base, "taildrop")
+    try {
+        ensure_private_dir(lockdir)?
+    } catch {
+        TdError { message } => return fail_msg(message, 1u8)
+    }
+    let lock_path = std.path.join(lockdir, "receive.lock")
+    let lp_bytes = std.bytes.of_str(lock_path)
+    let lock_fd: i32 = -1i32
+    let errnum: i32 = 0i32
+    let lrc = TdSys.open_lock(lp_bytes.view_of(), lp_bytes.len().to_i32(), mut lock_fd, mut errnum)
+    if lrc == -2i32 {
+        return fail_msg("taildrop receive is already running", 1u8)
+    }
+    if lrc == -1i32 {
+        return fail_msg("receiver lock is not a regular file", 1u8)
+    }
+    if lrc != 0i32 {
+        return fail_msg("${lock_path}: ${errno_str(errnum)}", 1u8)
+    }
+    defer TdSys.close_fd(lock_fd)
+
+    emit_event_ready(directory)
+    let _ = drain(directory, staging)
+    let last_error = ""
+    while TdSys.stopped() == 0i32 {
+        let (rc, err) = run_tailscale(["file", "get", "--wait", "--conflict=rename", staging.clone()])
+        let drained = drain(directory, staging)
+        if TdSys.stopped() != 0i32 {
+            return 130u8
+        }
+        if rc == 0i32 && drained {
+            if once { return 0u8 }
+            last_error = ""
+            continue
+        }
+        let trimmed = err.trim()
+        let msg = if !trimmed.is_empty() {
+            trimmed
+        } else if !drained {
+            "could not publish all files"
+        } else {
+            "tailscale file get failed"
+        }
+        emit_event_error(msg)
+        if msg != last_error {
+            notify("Taildrop receive failed", msg, .None, true)
+            last_error = msg
+        }
+        if once {
+            return if rc > 0i32 && rc <= 255i32 { rc.to_u8() } else { 1u8 }
+        }
+        for _ in 0u64..10u64 {
+            if TdSys.stopped() != 0i32 { break }
+            TdSys.sleep_1s()
+        }
+    }
+    130u8
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, TdSys } {
+        let args = std.os.args()
+        if args.is_empty() || (args[0u64] != "send" && args[0u64] != "receive") {
+            return fail_msg("usage: taildrop send TARGET FILE... | taildrop receive [--once] [DIRECTORY]", 1u8)
+        }
+        TdSys.install_signals()
+        let rest: Vec<str> = []
+        for i in 1u64..args.len() { rest.push(args[i].clone()) }
+        if args[0u64] == "send" {
+            cmd_send(rest.view_of())
+        } else {
+            cmd_receive(rest.view_of())
+        }
+    }
+}

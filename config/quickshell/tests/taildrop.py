@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-TAILDROP = ROOT / 'bin' / 'taildrop'
+TAILDROP = Path(os.environ['TAILDROP_BIN']) if os.environ.get('TAILDROP_BIN') else Path.home() / '.local' / 'bin' / 'taildrop'
 
 FAKE_TAILSCALE = r'''#!/usr/bin/env python3
 import json, os, pathlib, shutil, signal, sys, time
@@ -68,10 +68,16 @@ class TaildropTest(unittest.TestCase):
         })
 
     def tearDown(self):
+        for _ in range(20):
+            try:
+                self.td.cleanup()
+                return
+            except OSError:
+                time.sleep(0.02)
         self.td.cleanup()
 
     def run_taildrop(self, *args, **kw):
-        return subprocess.run([sys.executable, str(TAILDROP), *args], text=True,
+        return subprocess.run([str(TAILDROP), *args], text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               env=self.env, **kw)
 
@@ -140,7 +146,7 @@ class TaildropTest(unittest.TestCase):
 
     def test_receiver_exclusion_and_bounded_child_shutdown(self):
         self.env['TAILDROP_FAKE_MODE'] = 'get_wait'
-        first = subprocess.Popen([sys.executable, str(TAILDROP), 'receive', str(self.tmp / 'one')],
+        first = subprocess.Popen([str(TAILDROP), 'receive', str(self.tmp / 'one')],
                                  env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             marker = self.tmp / 'child-pid'
@@ -162,7 +168,7 @@ class TaildropTest(unittest.TestCase):
 
     def test_abrupt_reload_cannot_orphan_inbox_waiter(self):
         self.env['TAILDROP_FAKE_MODE'] = 'get_wait'
-        receiver = subprocess.Popen([sys.executable, str(TAILDROP), 'receive', str(self.tmp / 'Downloads')],
+        receiver = subprocess.Popen([str(TAILDROP), 'receive', str(self.tmp / 'Downloads')],
                                     env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             marker = self.tmp / 'child-pid'

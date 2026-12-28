@@ -1,0 +1,5 @@
+Package {
+    name: "crew_jump"
+    version: "0.1.0"
+    entry: "crew_jump.main"
+}

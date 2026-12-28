@@ -1,0 +1,306 @@
+namespace omniwm_monitors
+
+@derive(Show)
+pub struct ParseError {
+    pub message: str,
+}
+
+@derive(Copy, Eq, Show)
+pub struct Span {
+    pub start: u64,
+    pub end: u64,
+}
+
+@derive(Eq)
+pub enum LuauVal {
+    Str(str),
+    Num(f64),
+    Bool(bool),
+    Arr(Vec<LuauVal>),
+    Obj(Map<str, LuauVal>),
+}
+
+pub struct SettingsDoc {
+    pub data: Map<str, LuauVal>,
+    pub spans: Map<str, Span>,
+}
+
+priv struct Token {
+    text: str,
+    start: u64,
+    end: u64,
+}
+
+priv fn is_ws(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 || b == 11u8 || b == 12u8
+}
+
+priv fn is_ident_start(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 95u8
+}
+
+priv fn is_ident_cont(b: u8) -> bool {
+    is_ident_start(b) || (b >= 48u8 && b <= 57u8)
+}
+
+priv fn is_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+priv fn is_identifier(s: str) -> bool {
+    if s.is_empty() { return false }
+    let bytes = std.bytes.of_str(s)
+    if !is_ident_start(bytes[0u64]) { return false }
+    for i in 1u64..bytes.len() {
+        if !is_ident_cont(bytes[i]) { return false }
+    }
+    true
+}
+
+priv fn tokenize(source: str) -> Vec<Token> {
+    let tokens: Vec<Token> = []
+    let bytes = std.bytes.of_str(source)
+    let len = bytes.len()
+    let i: u64 = 0u64
+    while i < len {
+        let b = bytes[i]
+        // Whitespace
+        if is_ws(b) {
+            while i < len && is_ws(bytes[i]) { i = i + 1u64 }
+            continue
+        }
+        // Line comment --(?!\[)[^\n]*
+        if b == 45u8 && i + 1u64 < len && bytes[i + 1u64] == 45u8 {
+            let is_block = i + 2u64 < len && bytes[i + 2u64] == 91u8
+            if !is_block {
+                i = i + 2u64
+                while i < len && bytes[i] != 10u8 { i = i + 1u64 }
+                continue
+            }
+        }
+        // Double-quoted string "(?:[^"\\]|\\.)*"
+        if b == 34u8 {
+            let start = i
+            let j = i + 1u64
+            let closed = false
+            while j < len {
+                let c = bytes[j]
+                if c == 92u8 {
+                    j = j + 2u64
+                } else if c == 34u8 {
+                    j = j + 1u64
+                    closed = true
+                    break
+                } else {
+                    j = j + 1u64
+                }
+            }
+            if closed {
+                tokens.push(Token { text: source[start..j].clone(), start, end: j })
+                i = j
+                continue
+            }
+        }
+        // Identifier
+        if is_ident_start(b) {
+            let start = i
+            i = i + 1u64
+            while i < len && is_ident_cont(bytes[i]) { i = i + 1u64 }
+            tokens.push(Token { text: source[start..i].clone(), start, end: i })
+            continue
+        }
+        // Number: -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?
+        let starts_num = is_digit(b) || (b == 45u8 && i + 1u64 < len && is_digit(bytes[i + 1u64]))
+        if starts_num {
+            let start = i
+            if b == 45u8 { i = i + 1u64 }
+            while i < len && is_digit(bytes[i]) { i = i + 1u64 }
+            if i + 1u64 < len && bytes[i] == 46u8 && is_digit(bytes[i + 1u64]) {
+                i = i + 1u64
+                while i < len && is_digit(bytes[i]) { i = i + 1u64 }
+            }
+            if i < len && (bytes[i] == 69u8 || bytes[i] == 101u8) {
+                let k = i + 1u64
+                if k < len && (bytes[k] == 43u8 || bytes[k] == 45u8) { k = k + 1u64 }
+                if k < len && is_digit(bytes[k]) {
+                    i = k + 1u64
+                    while i < len && is_digit(bytes[i]) { i = i + 1u64 }
+                }
+            }
+            tokens.push(Token { text: source[start..i].clone(), start, end: i })
+            continue
+        }
+        // Single character token (UTF-8 safe)
+        let dec = std.text.decode_char(source, i)
+        let step = if dec.len > 0u64 { dec.len } else { 1u64 }
+        tokens.push(Token { text: source[i..(i + step)].clone(), start: i, end: i + step })
+        i = i + step
+    }
+    tokens
+}
+
+priv struct Parser {
+    source: str,
+    tokens: Vec<Token>,
+    pos: u64,
+    last_end: u64,
+    spans: Map<str, Span>,
+}
+
+priv fn Parser.cur_text(p: Parser) -> str {
+    if p.pos < p.tokens.len() { p.tokens[p.pos].text.clone() } else { "" }
+}
+
+priv fn Parser.cur_start(p: Parser) -> u64 {
+    if p.pos < p.tokens.len() { p.tokens[p.pos].start } else { p.source.len() }
+}
+
+priv fn line_of(source: str, offset: u64) -> u64 {
+    let bytes = std.bytes.of_str(source)
+    let limit = if offset < bytes.len() { offset } else { bytes.len() }
+    let line: u64 = 1u64
+    for i in 0u64..limit {
+        if bytes[i] == 10u8 { line = line + 1u64 }
+    }
+    line
+}
+
+priv fn Parser.take(mut p: Parser, expected: Option<str>) -> str fails { ParseError } {
+    let tok = p.cur_text()
+    let mismatch = match expected {
+        .Some(exp) => tok != exp,
+        .None => false,
+    }
+    if tok.is_empty() || mismatch {
+        let ln = line_of(p.source, p.cur_start())
+        let want = expected ?? "value"
+        fail ParseError { message: "unsupported settings.luau at line ${ln}: expected ${want}" }
+    }
+    p.last_end = p.tokens[p.pos].end
+    p.pos = p.pos + 1u64
+    tok
+}
+
+pub fn span_key(parts: [str]) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0u64..parts.len() {
+        if i > 0u64 { out.push_byte(31u8) }
+        out.push_str(parts[i])
+    }
+    out.to_str() ?? ""
+}
+
+priv fn decode_luau_primitive(tok: str) -> LuauVal fails { ParseError } {
+    if tok == "null" {
+        fail ParseError { message: "null is not a Luau literal" }
+    }
+    if tok == "true" { return .Bool(true) }
+    if tok == "false" { return .Bool(false) }
+    let bytes = std.bytes.of_str(tok)
+    let cur = std.json.Cursor.new(bytes.view_of())
+    let k = try { cur.kind()? } catch { std.json.Bad { .. } => fail ParseError { message: "invalid literal: ${tok}" } }
+    match k {
+        .Str => {
+            let s = try { cur.as_str()? } catch { std.json.Bad { .. } => fail ParseError { message: "invalid string literal: ${tok}" } }
+            .Str(s)
+        }
+        .Number => {
+            let n = try { cur.as_f64()? } catch { std.json.Bad { .. } => fail ParseError { message: "invalid number literal: ${tok}" } }
+            .Num(n)
+        }
+        .Bool => {
+            let b = try { cur.as_bool()? } catch { std.json.Bad { .. } => fail ParseError { message: "invalid bool literal: ${tok}" } }
+            .Bool(b)
+        }
+        _ => fail ParseError { message: "unsupported literal: ${tok}" }
+    }
+}
+
+priv fn Parser.parse_value(mut p: Parser, path: Vec<str>) -> LuauVal fails { ParseError } {
+    let start = p.cur_start()
+    let val: LuauVal = if p.cur_text() == "{" {
+        let _ = p.take(.None)?
+        let fields: Map<str, LuauVal> = Map.new()
+        let rows: Vec<LuauVal> = []
+        while p.cur_text() != "}" {
+            let key: Option<str> = .None
+            let ct = p.cur_text()
+            if ct == "[" {
+                let _ = p.take(.None)?
+                let ktok = p.take(.None)?
+                let _ = p.take(.Some("]"))?
+                let kval = decode_luau_primitive(ktok)?
+                match kval {
+                    .Str(ks) => { key = .Some(ks) }
+                    _ => fail ParseError { message: "expected a string key" }
+                }
+            } else if ct != "true" && ct != "false" && is_identifier(ct) {
+                key = .Some(p.take(.None)?)
+            }
+            match key {
+                .Some(k) => {
+                    let _ = p.take(.Some("="))?
+                    if fields.contains(k) {
+                        fail ParseError { message: "duplicate key ${k}" }
+                    }
+                    let next_path = path.clone()
+                    next_path.push(k.clone())
+                    let v = p.parse_value(next_path)?
+                    fields.insert(k, move v)
+                }
+                .None => {
+                    let next_path = path.clone()
+                    let idx = rows.len()
+                    next_path.push("${idx}")
+                    let v = p.parse_value(next_path)?
+                    rows.push(move v)
+                }
+            }
+            if p.cur_text() != "}" {
+                let _ = p.take(.Some(","))?
+            }
+        }
+        let _ = p.take(.Some("}"))?
+        if !fields.is_empty() && !rows.is_empty() {
+            fail ParseError { message: "mixed table" }
+        }
+        if !fields.is_empty() {
+            LuauVal.Obj(move fields)
+        } else {
+            LuauVal.Arr(move rows)
+        }
+    } else {
+        let tok = p.take(.None)?
+        decode_luau_primitive(tok)?
+    }
+    p.spans.insert(span_key(path.view_of()), Span { start, end: p.last_end })
+    val
+}
+
+pub fn parse_settings(source: str) -> SettingsDoc fails { ParseError } {
+    let tokens = tokenize(source)
+    let p = Parser {
+        source: source.clone(),
+        tokens,
+        pos: 0u64,
+        last_end: 0u64,
+        spans: Map.new(),
+    }
+    let _ = p.take(.Some("local"))?
+    let _ = p.take(.Some("settings"))?
+    let _ = p.take(.Some(":"))?
+    let _ = p.take(.Some("OmniWMSettings"))?
+    let _ = p.take(.Some("="))?
+    let root_path: Vec<str> = []
+    let root = p.parse_value(root_path)?
+    let _ = p.take(.Some("return"))?
+    let _ = p.take(.Some("settings"))?
+    if !p.cur_text().is_empty() {
+        fail ParseError { message: "expected one settings table" }
+    }
+    match root {
+        .Obj(fields) => SettingsDoc { data: fields.clone(), spans: p.spans },
+        .Arr(rows) if rows.is_empty() => SettingsDoc { data: Map.new(), spans: p.spans },
+        _ => fail ParseError { message: "expected one settings table" }
+    }
+}

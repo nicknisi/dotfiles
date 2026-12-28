@@ -1,0 +1,12 @@
+Package {
+    name: "shell_lock"
+    version: "0.1.0"
+    entry: "shell_lock.main"
+    ffi: Ffi {
+        symbols: ["sl_*"]
+        common: Link {
+            c_sources: ["shim.c"]
+            c_flags: ["-O2"]
+        }
+    }
+}

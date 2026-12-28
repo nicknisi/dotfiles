@@ -1,0 +1,422 @@
+namespace shell_lock
+
+pub const MAX_RELAUNCHES: u64 = 3u64
+pub const SIGTERM_NUM: i32 = 15i32
+pub const SIGKILL_NUM: i32 = 9i32
+
+pub const HELP_TEXT: str = r#"shell-lock: lock the session with the Quickshell lock screen (lock.qml), or
+hyprlock when that does not report a committed lock within 2 s.
+
+  shell-lock          lock now
+  shell-lock --help   this text
+
+If the lock screen crashes
+  The session stays locked: Hyprland shows "lockscreen crashed" and keeps
+  every output covered. Within about a second shell-lock's watcher starts a
+  new lock, which takes the dead one over (misc:allow_session_lock_restore =
+  true in hyprland.lua, PLAN DECISION 4; the cost, also from the PLAN: any
+  process running as you can take over a dead lock, as it can already end
+  one with hl.clear_crashed_lockscreen(); a live one too, as Hyprland admits
+  any new lock while the option is on). After 3 relaunches in a row the
+  watcher runs hyprlock instead.
+  If another locker takes the session over and unlocks it, hypridle's
+  on_unlock_cmd (shell-lock --unlocked) ends the displaced lock, so the next
+  lock request locks again. Without hypridle running, end it by hand:
+         pkill -f 'qs -n -p .*lock.qml'
+  If the crash screen stays (the option is off, or no lock can start),
+  recover from a text console:
+    1. Ctrl+Alt+F3 and log in.
+    2. Either lock again, which keeps the session locked:
+         XDG_RUNTIME_DIR=/run/user/$(id -u) HYPRLAND_INSTANCE_SIGNATURE=$(ls
+         /run/user/$(id -u)/hypr | head -1) WAYLAND_DISPLAY=wayland-1 shell-lock
+       or unlock without a password:
+         hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'
+       (`hyprctl instances` lists the instance if 0 is not it)
+    3. Ctrl+Alt+F1, or whichever VT Hyprland runs on (`loginctl show-session
+       "$XDG_SESSION_ID" -p VTNr` from inside the session).
+    4. A broken lock that keeps coming back: from the TTY,
+       pkill -f 'shell-lock --watch'; pkill -f 'qs -n -p .*lock.qml'
+       then hl.clear_crashed_lockscreen() as above.
+
+Testing real PAM (only with a TTY logged in first)
+  The tests never use the real password or /etc/pam.d. Before trusting the
+  lock on this machine:
+    1. Ctrl+Alt+F3, log in, leave that console logged in, Ctrl+Alt+F1.
+    2. Run shell-lock from a terminal (not hypridle). The lock screen shows on
+       every output within 2 s; `qs ipc -p ~/.config/quickshell/lock.qml call
+       lock secure` from the TTY (with XDG_RUNTIME_DIR and
+       HYPRLAND_INSTANCE_SIGNATURE of the session) prints true.
+    3. Type a wrong password, Enter: the card shakes, "Wrong password" in red,
+       the field is empty, the session stays locked.
+    4. Type the right password, Enter: "Checking…", then the lock fades out and
+       the desktop returns. `pgrep -f lock.qml` prints nothing a moment later.
+    5. Lock again, then from the TTY: `pkill -KILL -f 'qs -n -p .*lock.qml'`.
+       Back on the session VT a new lock screen is up (the crash screen shows
+       for at most a second or two) and nothing unlocks; the right password
+       unlocks it. Without allow_session_lock_restore the crash screen stays;
+       recover as above.
+    6. Lock, close the lid or `systemctl suspend`, resume: the lock is up
+       before the desktop ever shows (hypridle inhibit_sleep = 3).
+    7. Optional, costs 2 minutes: ten wrong passwords in a row (pam_faillock
+       deny = 10, unlock_time = 120). The next attempt, even the right
+       password, fails with faillock's message in the card and the session
+       stays locked; after 2 minutes the right one works. sudo and new TTY
+       logins are refused for those 2 minutes too, so keep the TTY from step 1.
+       `faillock --user "$USER"` lists the attempts.
+  If any step leaves the session unusable, recover as above.
+"#
+
+pub extern service SlSys {
+    fn getuid() -> u32 = "sl_getuid"
+    fn is_owned_dir_nofollow(@ptr path: [u8], len: i32) -> i32 = "sl_is_owned_dir_nofollow"
+    fn is_owned_file_nofollow(@ptr path: [u8], len: i32) -> i32 = "sl_is_owned_file_nofollow"
+    fn is_file_follow(@ptr path: [u8], len: i32) -> i32 = "sl_is_file_follow"
+    fn is_symlink(@ptr path: [u8], len: i32) -> i32 = "sl_is_symlink"
+    fn touch_nofollow(@ptr path: [u8], len: i32) -> i32 = "sl_touch_nofollow"
+    fn find_in_path(@ptr exe: [u8], len: i32) -> i32 = "sl_find_in_path"
+    fn is_alive(pid: i32) -> i32 = "sl_is_alive"
+    fn kill(pid: i32, sig: i32) -> i32 = "sl_kill"
+    fn setenv(@ptr k: [u8], klen: i32, @ptr v: [u8], vlen: i32) -> () = "sl_setenv"
+    fn exec_cmd(@ptr packed: [u8], len: i32) -> i32 = "sl_exec_cmd"
+    fn spawn_detached(
+        @ptr packed: [u8],
+        len: i32,
+        @ptr log_path: [u8],
+        log_len: i32,
+        @ptr env_k: [u8],
+        env_klen: i32,
+        @ptr env_v: [u8],
+        env_vlen: i32,
+    ) -> i32 = "sl_spawn_detached"
+}
+
+pub struct LockConfig {
+    pub self_path: str,
+    pub qml: str,
+    pub fallback: str,
+    pub wait_polls: u64,
+    pub log_path: str,
+    pub watch_ns: i64,
+    pub relaunches: u64,
+    pub uid: u32,
+}
+
+priv fn is_ascii_ws(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+pub fn split_ws(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let bytes = std.bytes.of_str(s)
+    let len = bytes.len()
+    let i: u64 = 0u64
+    while i < len {
+        while i < len && is_ascii_ws(bytes[i]) { i = i + 1u64 }
+        let start = i
+        while i < len && !is_ascii_ws(bytes[i]) { i = i + 1u64 }
+        if i > start { out.push(s[start..i].clone()) }
+    }
+    out
+}
+
+pub fn is_all_digits(s: str) -> bool {
+    if s.is_empty() { return false }
+    for b in std.bytes.of_str(s) {
+        if b < 48u8 || b > 57u8 { return false }
+    }
+    true
+}
+
+pub fn parse_watch_ns(raw: str) -> i64 {
+    let s = raw.trim()
+    if s.is_empty() { return 1_000_000_000i64 }
+    for b in std.bytes.of_str(s) {
+        if !((b >= 48u8 && b <= 57u8) || b == 46u8) {
+            return 1_000_000_000i64
+        }
+    }
+    let secs = try { std.num.parse_f64(s)? } catch { std.Malformed { .. } => return 1_000_000_000i64 }
+    if secs <= 0.0 { return 1_000_000_000i64 }
+    (secs * 1_000_000_000.0).to_i64()
+}
+
+pub fn parse_u64_default(raw: str, fallback: u64) -> u64 {
+    if !is_all_digits(raw) { return fallback }
+    try { std.num.parse_u64(raw)? } catch { std.Malformed { .. } | std.Overflow { .. } => fallback }
+}
+
+priv fn pack_args(args: [str]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for a in args {
+        out.push_str(a)
+        out.push_byte(0u8)
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+priv fn run_cmd(program: str, args: [str]) -> (i32, str) needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    std.sys.timeout(mut cmd, 5_000_000_000u64)
+    let out = try {
+        std.sys.Process.run_status(cmd)?
+    } catch {
+        std.sys.IoError { .. } => return (127i32, "")
+    }
+    let code = match out.status {
+        .Code { code: c } => c.to_i32(),
+        .Signal { number } => 128i32 + number.to_i32(),
+        .Unknown => 1i32,
+    }
+    (code, out.stdout)
+}
+
+priv fn fall_back(cfg: LockConfig, reason: str) -> u8 needs { std.sys.Stdio, SlSys } {
+    std.sys.Stdio.eprintln("shell-lock: ${reason}; falling back to ${cfg.fallback}")
+    let parts = split_ws(cfg.fallback)
+    if parts.is_empty() { return 127u8 }
+    let packed = pack_args(parts.view_of())
+    let rc = SlSys.exec_cmd(packed.view_of(), packed.len().to_i32())
+    if rc > 0i32 && rc <= 255i32 { rc.to_u8() } else { 127u8 }
+}
+
+priv fn is_secure(cfg: LockConfig) -> bool needs { std.sys.Process } {
+    let (_, out) = run_cmd("qs", ["ipc", "-p", cfg.qml.clone(), "call", "lock", "secure"])
+    out.trim() == "true"
+}
+
+priv fn is_lock_pending(cfg: LockConfig) -> bool needs { std.sys.Process } {
+    let (rc, _) = run_cmd("pgrep", ["-u", "${cfg.uid}", "-f", "qs -n -p ${cfg.qml}"])
+    if rc != 0i32 { return false }
+    let (_, out) = run_cmd("qs", ["ipc", "-p", cfg.qml.clone(), "call", "lock", "inspect"])
+    let t = out.trim()
+    t.is_empty() || t.contains("\"locked\":true")
+}
+
+pub fn extract_watcher_mark(line: str, rundir: str) -> Option<str> {
+    if rundir.is_empty() { return .None }
+    let trimmed = line.trim()
+    if trimmed.is_empty() { return .None }
+    let bytes = std.bytes.of_str(trimmed)
+    let last_sp: Option<u64> = .None
+    for i in 0u64..bytes.len() {
+        if bytes[i] == 32u8 { last_sp = .Some(i) }
+    }
+    let mark = match last_sp {
+        .Some(sp) => trimmed[(sp + 1u64)..bytes.len()].clone(),
+        .None => trimmed,
+    }
+    let prefix = "${rundir}/shell-lock."
+    if mark.starts_with(prefix) && mark.ends_with(".unlocked") {
+        return .Some(mark)
+    }
+    .None
+}
+
+priv fn cmd_unlocked(cfg: LockConfig) -> u8 needs { std.sys.Env, std.sys.Process, SlSys } {
+    let rundir = std.sys.Env.var("XDG_RUNTIME_DIR") ?? ""
+    let pgrep_args: Vec<str> = if std.os.linux() {
+        ["-u", "${cfg.uid}", "-a", "-f", "shell-lock --watch [0-9]+ "]
+    } else {
+        ["-u", "${cfg.uid}", "-lf", "shell-lock --watch [0-9]+ "]
+    }
+    let (_, watchers) = run_cmd("pgrep", pgrep_args.view_of())
+    for line in watchers.lines() {
+        if extract_watcher_mark(line, rundir) is .Some(mark) {
+            let mb = std.bytes.of_str(mark)
+            if SlSys.is_symlink(mb.view_of(), mb.len().to_i32()) == 0i32 {
+                let _ = SlSys.touch_nofollow(mb.view_of(), mb.len().to_i32())
+            }
+        }
+    }
+    let _ = run_cmd("pkill", ["-u", "${cfg.uid}", "-f", "qs -n -p ${cfg.qml}"])
+    0u8
+}
+
+priv fn cmd_watch(cfg: LockConfig, args: [str]) -> u8
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, SlSys }
+{
+    if args.len() < 3u64 || !is_all_digits(args[1u64]) || args[2u64].is_empty() {
+        std.sys.Stdio.eprintln("shell-lock: --watch PID DONE")
+        return 2u8
+    }
+    let pid = try { std.num.parse_i64(args[1u64])? } catch { std.Malformed { .. } | std.Overflow { .. } => {
+        std.sys.Stdio.eprintln("shell-lock: --watch PID DONE")
+        return 2u8
+    } }
+    let done_file = args[2u64]
+    while SlSys.is_alive(pid.to_i32()) != 0i32 {
+        std.sys.Clock.sleep(std.time.Duration { ns: cfg.watch_ns })
+    }
+    // lock.qml creates DONE about 200 ms before it ends; allow for a slow disk.
+    std.sys.Clock.sleep(std.time.Duration { ns: 500_000_000i64 })
+    let db = std.bytes.of_str(done_file)
+    if SlSys.is_owned_file_nofollow(db.view_of(), db.len().to_i32()) != 0i32 {
+        let _ = try { std.sys.Fs.remove(done_file)? } catch { std.sys.IoError { .. } => () }
+        return 0u8
+    }
+    if cfg.relaunches >= MAX_RELAUNCHES {
+        return fall_back(cfg, "the lock screen died while locked ${cfg.relaunches} times in a row")
+    }
+    std.sys.Stdio.eprintln("shell-lock: the lock screen died while locked; starting a new one")
+    let next_rel = cfg.relaunches + 1u64
+    let key = std.bytes.of_str("SHELL_LOCK_RELAUNCH")
+    let val = std.bytes.of_str("${next_rel}")
+    SlSys.setenv(key.view_of(), key.len().to_i32(), val.view_of(), val.len().to_i32())
+    let packed = pack_args([cfg.self_path.clone()])
+    let rc = SlSys.exec_cmd(packed.view_of(), packed.len().to_i32())
+    if rc > 0i32 && rc <= 255i32 { rc.to_u8() } else { 127u8 }
+}
+
+priv fn spawn_watcher(cfg: LockConfig, pid: i32, done_file: str) needs { SlSys } {
+    let packed = pack_args([cfg.self_path.clone(), "--watch", "${pid}", done_file.clone()])
+    let lb = std.bytes.of_str(cfg.log_path)
+    let empty: Vec<u8> = []
+    let _ = SlSys.spawn_detached(
+        packed.view_of(), packed.len().to_i32(),
+        lb.view_of(), lb.len().to_i32(),
+        empty.view_of(), 0i32,
+        empty.view_of(), 0i32,
+    )
+}
+
+priv fn random_u32() -> u32 needs { std.sys.Random } {
+    let b = try { std.sys.Random.bytes(4u64)? } catch { std.os.Errno { .. } => return 0u32 }
+    (b[0u64].to_u32())
+        | (b[1u64].to_u32() << 8u32)
+        | (b[2u64].to_u32() << 16u32)
+        | (b[3u64].to_u32() << 24u32)
+}
+
+priv fn cmd_lock(cfg: LockConfig) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, SlSys }
+{
+    // 1. Already locked?
+    let (hrc, _) = run_cmd("pgrep", ["-u", "${cfg.uid}", "-x", "hyprlock"])
+    if hrc == 0i32 { return 0u8 }
+
+    let qs_b = std.bytes.of_str("qs")
+    if SlSys.find_in_path(qs_b.view_of(), qs_b.len().to_i32()) == 0i32 {
+        return fall_back(cfg, "qs is not installed")
+    }
+    let qml_b = std.bytes.of_str(cfg.qml)
+    if SlSys.is_file_follow(qml_b.view_of(), qml_b.len().to_i32()) == 0i32 {
+        return fall_back(cfg, "no lock config at ${cfg.qml}")
+    }
+    if is_secure(cfg) { return 0u8 }
+
+    // 2. Validate private XDG_RUNTIME_DIR and start lock instance.
+    let rundir = std.sys.Env.var("XDG_RUNTIME_DIR") ?? ""
+    let rd_b = std.bytes.of_str(rundir)
+    if rundir.is_empty() || SlSys.is_owned_dir_nofollow(rd_b.view_of(), rd_b.len().to_i32()) == 0i32 {
+        return fall_back(cfg, "XDG_RUNTIME_DIR is not a directory owned by this user")
+    }
+    let my_pid = std.sys.Process.pid()
+    let rnd = random_u32()
+    let done_file = "${rundir}/shell-lock.${my_pid}.${rnd}.unlocked"
+    let _ = try { std.sys.Fs.remove(done_file)? } catch { std.sys.IoError { .. } => () }
+
+    let qs_argv = pack_args(["qs", "-n", "-p", cfg.qml.clone(), "--no-color"])
+    let lb = std.bytes.of_str(cfg.log_path)
+    let ek = std.bytes.of_str("SHELL_LOCK_DONE")
+    let ev = std.bytes.of_str(done_file)
+    let pid = SlSys.spawn_detached(
+        qs_argv.view_of(), qs_argv.len().to_i32(),
+        lb.view_of(), lb.len().to_i32(),
+        ek.view_of(), ek.len().to_i32(),
+        ev.view_of(), ev.len().to_i32(),
+    )
+    if pid <= 0i32 {
+        return fall_back(cfg, "could not start lock screen")
+    }
+
+    // 3. Wait for compositor commit.
+    let mine = true
+    for _ in 0u64..cfg.wait_polls {
+        if is_secure(cfg) {
+            if mine { spawn_watcher(cfg, pid, done_file) }
+            return 0u8
+        }
+        if mine && SlSys.is_alive(pid) == 0i32 {
+            if is_secure(cfg) { return 0u8 }
+            if !is_lock_pending(cfg) {
+                return fall_back(cfg, "the lock screen exited before locking")
+            }
+            mine = false
+        }
+        std.sys.Clock.sleep(std.time.Duration { ns: 100_000_000i64 })
+    }
+
+    if !mine {
+        if is_secure(cfg) { return 0u8 }
+        return fall_back(cfg, "the other lock screen did not report a committed lock in time")
+    }
+
+    // 4. Not committed in time: stop it, then fall back to hyprlock.
+    let _ = SlSys.kill(pid, SIGTERM_NUM)
+    for _ in 0u64..10u64 {
+        if SlSys.is_alive(pid) == 0i32 { break }
+        std.sys.Clock.sleep(std.time.Duration { ns: 100_000_000i64 })
+    }
+    let _ = SlSys.kill(pid, SIGKILL_NUM)
+    fall_back(cfg, "the lock screen did not report a committed lock in time")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, SlSys } {
+        let args = std.os.args()
+        if !args.is_empty() {
+            let a0 = args[0u64]
+            if a0 == "-h" || a0 == "--help" {
+                let _ = try { std.sys.Stdio.write_out(std.bytes.of_str(HELP_TEXT).view_of())? } catch { std.sys.IoError { .. } => () }
+                return 0u8
+            }
+            if a0 != "--watch" && a0 != "--unlocked" {
+                std.sys.Stdio.eprintln("shell-lock: unknown argument ${a0} (see --help)")
+                return 2u8
+            }
+        }
+
+        let allow_non_linux = (std.sys.Env.var("SHELL_LOCK_ALLOW_NON_LINUX") ?? "") == "1"
+        if !std.os.linux() && !allow_non_linux {
+            std.sys.Stdio.eprintln("shell-lock: Linux only")
+            return 1u8
+        }
+
+        let home = std.sys.Env.var("HOME") ?? ""
+        let self_path = try { std.sys.Process.self_path()? } catch { std.sys.IoError { .. } => "shell-lock" }
+        let qml = match std.sys.Env.var("SHELL_LOCK_QML") {
+            .Some(v) if !v.is_empty() => v,
+            _ => std.path.join(home, ".config/quickshell/lock.qml"),
+        }
+        let fallback = match std.sys.Env.var("SHELL_LOCK_FALLBACK") {
+            .Some(v) if !v.is_empty() => v,
+            _ => "hyprlock",
+        }
+        let wait_polls = parse_u64_default(std.sys.Env.var("SHELL_LOCK_WAIT") ?? "", 20u64)
+        let log_path = match std.sys.Env.var("SHELL_LOCK_LOG") {
+            .Some(v) if !v.is_empty() => v,
+            _ => "/dev/null",
+        }
+        let watch_ns = parse_watch_ns(std.sys.Env.var("SHELL_LOCK_WATCH") ?? "1")
+        let relaunches = parse_u64_default(std.sys.Env.var("SHELL_LOCK_RELAUNCH") ?? "", 0u64)
+        let cfg = LockConfig {
+            self_path,
+            qml,
+            fallback,
+            wait_polls,
+            log_path,
+            watch_ns,
+            relaunches,
+            uid: SlSys.getuid(),
+        }
+
+        if !args.is_empty() && args[0u64] == "--unlocked" {
+            return cmd_unlocked(cfg)
+        }
+        if !args.is_empty() && args[0u64] == "--watch" {
+            return cmd_watch(cfg, args.view_of())
+        }
+        cmd_lock(cfg)
+    }
+}
