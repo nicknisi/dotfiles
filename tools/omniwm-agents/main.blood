@@ -468,36 +468,73 @@ pub fn proc_processes(root: str, hz_in: i64) -> Map<i64, ProcInfo> needs { std.s
     procs
 }
 
-pub fn mac_libproc_processes() -> Map<i64, ProcInfo> needs { OaSys } {
+priv fn decode_utf8_lossy(raw: [u8]) -> str {
+    try {
+        std.text.from_utf8_slice(raw)?
+    } catch {
+        std.Malformed { .. } => {
+            let clean = std.bytes.Bytes.with_capacity(raw.len())
+            for b in raw {
+                if b >= 32u8 && b < 127u8 {
+                    clean.push_byte(b)
+                } else {
+                    clean.push_str("\u{FFFD}")
+                }
+            }
+            clean.to_str() ?? ""
+        }
+    }
+}
+
+pub fn parse_mac_scan_bytes(raw: [u8]) -> Map<i64, ProcInfo> {
     let procs: Map<i64, ProcInfo> = Map.new()
-    let h = OaSys.mac_proc_scan()
-    if h == 0u64 { return procs }
-    defer OaSys.buf_free(h)
-    let len = OaSys.buf_len(h)
-    if len <= 0i64 { return procs }
-    let buf: Vec<u8> = Vec.filled(len.to_u64(), 0u8)
-    let copied = OaSys.buf_copy(h, mut buf.items.slice_mut(0u64, len.to_u64()), len)
-    if copied <= 0i64 { return procs }
-    let raw = try { std.text.from_utf8_slice(buf.view_of()[0u64..copied.to_u64()])? } catch { _ => return procs }
-    let records = raw.split("\u{001e}")
-    for rec in records {
-        if rec.is_empty() { continue }
-        let cols = rec.split("\u{001f}")
-        if cols.len() < 5u64 { continue }
-        let pid = (try { std.num.parse_i64(cols[0u64])? } catch { _ => continue })
-        let ppid = (try { std.num.parse_i64(cols[1u64])? } catch { _ => continue })
-        let alive = (try { std.num.parse_i64(cols[2u64])? } catch { _ => 0i64 })
-        let comm = cols[3u64].clone()
-        let command = cols[4u64].clone()
-        procs.insert(pid, ProcInfo {
-            pid,
-            ppid,
-            etime: etime_of(alive),
-            comm,
-            command,
-        })
+    let len = raw.len()
+    let rec_start: u64 = 0u64
+    for i in 0u64..len {
+        if raw[i] != 30u8 { continue }
+        if i > rec_start {
+            // Split this record on 0x1f into up to 5 raw slices before UTF-8 decoding.
+            let seps: Vec<u64> = []
+            for j in rec_start..i {
+                if raw[j] == 31u8 && seps.len() < 4u64 {
+                    seps.push(j)
+                }
+            }
+            if seps.len() == 4u64 {
+                let pid_s = decode_utf8_lossy(raw[rec_start..seps[0u64]])
+                let ppid_s = decode_utf8_lossy(raw[(seps[0u64] + 1u64)..seps[1u64]])
+                let alive_s = decode_utf8_lossy(raw[(seps[1u64] + 1u64)..seps[2u64]])
+                let comm = decode_utf8_lossy(raw[(seps[2u64] + 1u64)..seps[3u64]])
+                let command = decode_utf8_lossy(raw[(seps[3u64] + 1u64)..i])
+                let pid_opt: Option<i64> = try { Option.Some(std.num.parse_i64(pid_s)?) } catch { std.Malformed { .. } | std.Overflow { .. } => .None }
+                let ppid_opt: Option<i64> = try { Option.Some(std.num.parse_i64(ppid_s)?) } catch { std.Malformed { .. } | std.Overflow { .. } => .None }
+                if pid_opt is .Some(pid) && ppid_opt is .Some(ppid) {
+                    let alive = try { std.num.parse_i64(alive_s)? } catch { std.Malformed { .. } | std.Overflow { .. } => 0i64 }
+                    procs.insert(pid, ProcInfo {
+                        pid,
+                        ppid,
+                        etime: etime_of(alive),
+                        comm,
+                        command,
+                    })
+                }
+            }
+        }
+        rec_start = i + 1u64
     }
     procs
+}
+
+pub fn mac_libproc_processes() -> Map<i64, ProcInfo> needs { OaSys } {
+    let h = OaSys.mac_proc_scan()
+    if h == 0u64 { return Map.new() }
+    defer OaSys.buf_free(h)
+    let len = OaSys.buf_len(h)
+    if len <= 0i64 { return Map.new() }
+    let buf: Vec<u8> = Vec.filled(len.to_u64(), 0u8)
+    let copied = OaSys.buf_copy(h, mut buf.items.slice_mut(0u64, len.to_u64()), len)
+    if copied <= 0i64 { return Map.new() }
+    parse_mac_scan_bytes(buf.view_of()[0u64..copied.to_u64()])
 }
 
 pub fn run_cmd(program: str, args: Vec<str>, timeout_secs: u64) -> str needs { std.sys.Process } {

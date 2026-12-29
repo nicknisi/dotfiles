@@ -13,10 +13,10 @@ import tempfile
 import time
 from pathlib import Path
 
-BIN = Path(sys.argv[1]) if len(sys.argv) > 1 else (
+BIN = (Path(sys.argv[1]) if len(sys.argv) > 1 else (
     Path(os.environ["OMNIWM_AGENTS_BIN"]) if os.environ.get("OMNIWM_AGENTS_BIN")
     else Path.home() / ".local/bin/omniwm-agents"
-)
+)).resolve()
 HZ = 100
 UPTIME = 1000000.0
 
@@ -116,10 +116,16 @@ with (fdir / "calls.log").open("a") as f:
     f.write(json.dumps([name, *sys.argv[1:]]) + "\\n")
 st = json.loads((fdir / "state.json").read_text())
 if name == "tmux":
+    if sys.argv[1:4] != ["list-panes", "-a", "-F"] or len(sys.argv) != 5:
+        sys.exit(2)
     sys.stdout.write(st["panes"])
 elif name == "fleet":
+    if sys.argv[1:] != ["list", "--json"]:
+        sys.exit(2)
     sys.stdout.write(st["fleet"])
 elif name == "riker":
+    if sys.argv[1:] != ["jobs"]:
+        sys.exit(2)
     sys.stdout.write(st["riker"])
 elif name == "ps":
     sys.stdout.write(st["ps_cmd"] if sys.argv[-1] == "pid=,command=" else st["ps_full"])

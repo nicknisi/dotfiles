@@ -36,6 +36,7 @@ The bootstrap expects:
 
 - on macOS, Apple Silicon Homebrew paths under `/opt/homebrew`
 - on my Arch desktop, Git and an AUR helper (`yay` or `paru`) for missing AUR packages
+- the [Blood](https://blood-lang.org/) compiler (`>= 0.0.25`, on `PATH` or at `~/.blood/bin/blood`) to build the helpers in `tools/` into `~/.local/bin`
 - a working GitHub SSH key for the additional repositories declared in `[bootstrap.repos]`
 
 After the install, open a new login shell and configure the machine-local Git identity:

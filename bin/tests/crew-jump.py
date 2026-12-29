@@ -11,10 +11,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-BIN = Path(sys.argv[1]) if len(sys.argv) > 1 else (
+BIN = (Path(sys.argv[1]) if len(sys.argv) > 1 else (
     Path(os.environ["CREW_JUMP_BIN"]) if os.environ.get("CREW_JUMP_BIN")
     else Path.home() / ".local/bin/crew-jump"
-)
+)).resolve()
 TITLE = "✳ Hypr launcher text color - dotfiles"
 
 failures = []

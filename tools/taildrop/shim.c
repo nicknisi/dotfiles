@@ -22,6 +22,19 @@
 
 static volatile sig_atomic_t g_stop = 0;
 static volatile sig_atomic_t g_child_pid = 0;
+static int g_lock_fd = -1;
+
+static void close_inherited_fds(void) {
+    if (g_lock_fd >= 3) {
+        close(g_lock_fd);
+        g_lock_fd = -1;
+    }
+    long max_fd = sysconf(_SC_OPEN_MAX);
+    if (max_fd < 0 || max_fd > 4096) max_fd = 1024;
+    for (int fd = 3; fd < (int)max_fd; fd++) {
+        close(fd);
+    }
+}
 
 static void signal_child(pid_t p, int sig) {
     if (p <= 0) return;
@@ -172,7 +185,7 @@ int32_t td_open_lock(const uint8_t *path, int32_t len, int32_t *out_fd, int32_t 
     *out_errno = 0;
     char *p = dup_cstr(path, len);
     if (!p) { *out_errno = ENOMEM; return -3; }
-    int fd = open(p, O_CREAT | O_RDWR | O_NOFOLLOW, 0600);
+    int fd = open(p, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
     free(p);
     if (fd < 0) {
         *out_errno = errno;
@@ -195,12 +208,16 @@ int32_t td_open_lock(const uint8_t *path, int32_t len, int32_t *out_fd, int32_t 
         *out_errno = e;
         return -3;
     }
+    g_lock_fd = fd;
     *out_fd = fd;
     return 0;
 }
 
 void td_close_fd(int32_t fd) {
-    if (fd >= 0) close(fd);
+    if (fd >= 0) {
+        if (fd == g_lock_fd) g_lock_fd = -1;
+        close(fd);
+    }
 }
 
 int32_t td_is_safe_staged(const uint8_t *path, int32_t len) {
@@ -363,6 +380,10 @@ int32_t td_run_tailscale(const uint8_t *packed_args, int32_t packed_len, uint64_
         dup2(pfd[1], STDERR_FILENO);
         close(pfd[0]);
         close(pfd[1]);
+        if (g_lock_fd >= 3) {
+            close(g_lock_fd);
+            g_lock_fd = -1;
+        }
         execvp("tailscale", argv);
         _exit(127);
     }
@@ -441,11 +462,12 @@ void td_spawn_notify(const uint8_t *packed_args, int32_t packed_len,
         signal(SIGTERM, SIG_DFL);
         signal(SIGINT, SIG_DFL);
         signal(SIGALRM, SIG_DFL);
+        close_inherited_fds();
         int devnull = open("/dev/null", O_RDWR);
         if (devnull >= 0) {
             dup2(devnull, STDIN_FILENO);
+            dup2(devnull, STDOUT_FILENO);
             dup2(devnull, STDERR_FILENO);
-            if (!opath) dup2(devnull, STDOUT_FILENO);
             if (devnull > 2) close(devnull);
         }
         if (!opath) {

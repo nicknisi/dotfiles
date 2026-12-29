@@ -13,10 +13,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "config/omniwm"))
 from luau_settings import Settings
 
-BIN = Path(sys.argv[1]) if len(sys.argv) > 1 else (
+BIN = (Path(sys.argv[1]) if len(sys.argv) > 1 else (
     Path(os.environ["OMNIWM_MONITORS_BIN"]) if os.environ.get("OMNIWM_MONITORS_BIN")
     else Path.home() / ".local/bin/omniwm-monitors"
-)
+)).resolve()
 assert BIN.exists(), f"missing binary: {BIN}"
 
 with tempfile.TemporaryDirectory() as tmp:

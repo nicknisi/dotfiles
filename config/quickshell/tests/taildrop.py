@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-TAILDROP = Path(os.environ['TAILDROP_BIN']) if os.environ.get('TAILDROP_BIN') else Path.home() / '.local' / 'bin' / 'taildrop'
+TAILDROP = (Path(os.environ['TAILDROP_BIN']) if os.environ.get('TAILDROP_BIN') else Path.home() / '.local' / 'bin' / 'taildrop').resolve()
 
 FAKE_TAILSCALE = r'''#!/usr/bin/env python3
 import json, os, pathlib, shutil, signal, sys, time
@@ -201,6 +201,24 @@ class TaildropTest(unittest.TestCase):
         self.assertEqual(got.returncode, 1)
         self.assertEqual((staging / 'full.txt').read_text(), 'keep')
         self.assertTrue(any(e['event'] == 'error' and 'too many collisions' in e['message'] for e in lines(got.stdout)))
+
+    def test_slow_notification_does_not_block_stdout_or_next_receive(self):
+        slow_notify = self.bin / 'notify-send'
+        slow_notify.write_text('#!/bin/sh\nsleep 1.5\nexit 0\n')
+        slow_notify.chmod(0o755)
+        dest = self.tmp / 'Downloads'
+        staging = dest / '.taildrop'
+        staging.mkdir(parents=True)
+        (staging / 'note.txt').write_text('hello')
+        self.env['TAILDROP_FAKE_MODE'] = ''
+        t0 = time.monotonic()
+        first = self.run_taildrop('receive', '--once', str(dest), timeout=1.0)
+        elapsed = time.monotonic() - t0
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertLess(elapsed, 1.0, 'stdout should close without waiting for notify-send --wait')
+        # Second receive immediately succeeds because the notification child closed receive.lock.
+        second = self.run_taildrop('receive', '--once', str(dest), timeout=1.0)
+        self.assertEqual(second.returncode, 0, second.stderr)
 
 
 if __name__ == '__main__':

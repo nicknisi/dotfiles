@@ -20,7 +20,7 @@ if [ -z "$BLOOD" ]; then
 fi
 
 if [ -z "$BLOOD" ] || [ ! -x "$BLOOD" ]; then
-  echo "tools/build.sh: blood compiler not found on PATH or at ~/.blood/bin/blood" >&2
+  echo "tools/build.sh: blood compiler (>= 0.0.25) not found on PATH or at ~/.blood/bin/blood; install Blood before bootstrapping" >&2
   exit 1
 fi
 

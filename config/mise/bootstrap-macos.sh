@@ -9,19 +9,17 @@ if [ ! -x "$calbin" ] || [ "$cal/main.swift" -nt "$calbin" ] || [ "$cal/Info.pli
   swiftc -O "$cal/main.swift" -o "$calbin" -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$cal/Info.plist"
   launchctl kickstart -k "gui/$(id -u)/com.nicknisi.omniwm-calendar" 2>/dev/null || true
 fi
-if command -v blood >/dev/null 2>&1 || [ -x "$HOME/.blood/bin/blood" ]; then
-  built=$(sh "$repo/tools/build.sh")
-  if [ -n "$built" ]; then
-    printf '%s\n' "$built"
-    for name in omniwm-monitors omniwm-agents; do
-      case "$built" in
-        *"/$name"*) launchctl kickstart -k "gui/$(id -u)/com.nicknisi.$name" 2>/dev/null || true ;;
-      esac
-    done
-  fi
-else
-  echo "bootstrap-macos.sh: blood compiler not found; skipping tools/ build" >&2
+build_rc=0
+built=$(sh "$repo/tools/build.sh") || build_rc=$?
+if [ -n "$built" ]; then
+  printf '%s\n' "$built"
+  for name in omniwm-monitors omniwm-agents; do
+    case "$built" in
+      *"/$name"*) launchctl kickstart -k "gui/$(id -u)/com.nicknisi.$name" 2>/dev/null || true ;;
+    esac
+  done
 fi
+[ "$build_rc" -eq 0 ] || exit "$build_rc"
 for name in omniwm-monitors omniwm-agents omniwm-calendar; do
   program="$HOME/.local/bin/$name"
   label=com.nicknisi.$name

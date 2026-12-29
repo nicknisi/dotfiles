@@ -51,3 +51,18 @@ test "parse spend json merges and sorts" {
     assert sp.models.len() == 1u64
     assert sp.models[0u64].label == "neon"
 }
+
+test "parse_mac_scan_bytes keeps valid records when another record has invalid utf8" {
+    let raw = std.bytes.Bytes.new()
+    // Record 1: invalid UTF-8 byte 0xc3 without continuation in command
+    raw.push_str("100\u{001f}1\u{001f}60\u{001f}weird\u{001f}cmd-")
+    raw.push_byte(0xc3u8)
+    raw.push_byte(30u8)
+    // Record 2: valid pi process
+    raw.push_str("200\u{001f}100\u{001f}120\u{001f}pi\u{001f}pi --help\u{001e}")
+    let procs = parse_mac_scan_bytes(raw.view_of())
+    assert procs.len() == 2u64
+    assert procs.contains(100i64)
+    let .Some(p2) = procs.lookup(200i64) else { assert false; return }
+    assert p2.comm == "pi" && p2.command == "pi --help"
+}

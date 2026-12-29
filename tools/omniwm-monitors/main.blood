@@ -100,8 +100,12 @@ priv fn hex_char_upper(n: u8) -> u8 {
     if n < 10u8 { 48u8 + n } else { 55u8 + n }
 }
 
-pub fn uuid4_upper() -> str needs { std.sys.Random } {
-    let raw = try { std.sys.Random.bytes(16u64)? } catch { std.os.Errno { .. } => Vec.filled(16u64, 0u8) }
+pub fn uuid4_upper() -> str needs { std.sys.Random } fails { MonitorError } {
+    let raw = try {
+        std.sys.Random.bytes(16u64)?
+    } catch {
+        e => fail MonitorError { message: "failed to generate UUID: ${e.message()}" }
+    }
     let bytes: [u8; 16] = [
         raw[0u64],
         raw[1u64],
@@ -285,7 +289,7 @@ pub fn update_text(text: str, displays: [Display], bar_on: Map<str, bool>) -> st
         if !fit_index.contains(key) {
             let w = round_half_even(d.frame.width * WIDTH_RATIO / 10.0) * 10i64
             let h = round_half_even(d.frame.height * HEIGHT_RATIO / 10.0) * 10i64
-            let id = uuid4_upper()
+            let id = uuid4_upper()?
             fit_adds.push(make_str_entry(id, key, d.name, "singleWindowFit", "${w}x${h}"))
         }
 
@@ -302,7 +306,7 @@ pub fn update_text(text: str, displays: [Display], bar_on: Map<str, bool>) -> st
         match gap_index.lookup(key) {
             .None => {
                 if top.to_f64() != global_top {
-                    let id = uuid4_upper()
+                    let id = uuid4_upper()?
                     gap_adds.push(make_int_entry(id, key, d.name, "outerGapTop", top))
                 }
             }
@@ -613,7 +617,11 @@ pub fn apply_once(ctl: str, settings_path: str, dry_run: bool)
 
     let parent = try { std.path.parent(resolved)? } catch { NotFound => "." }
     let pid = std.sys.Process.pid()
-    let rnd_bytes = try { std.sys.Random.bytes(8u64)? } catch { std.os.Errno { .. } => Vec.filled(8u64, 0u8) }
+    let rnd_bytes = try {
+        std.sys.Random.bytes(8u64)?
+    } catch {
+        e => fail MonitorError { message: "failed to generate temp name: ${e.message()}" }
+    }
     let rnd_hex = std.bytes.Bytes.with_capacity(16u64)
     for b in rnd_bytes {
         rnd_hex.push_byte(hex_char_upper(b >> 4u8))

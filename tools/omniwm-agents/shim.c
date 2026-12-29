@@ -41,10 +41,39 @@ static void buf_push_byte(OaBuf *b, uint8_t c) {
 
 static void buf_push_clean(OaBuf *b, const char *s, size_t n) {
     if (!buf_reserve(b, n)) return;
-    for (size_t i = 0; i < n; i++) {
+    size_t i = 0;
+    while (i < n) {
         uint8_t c = (uint8_t)s[i];
-        if (c == 0x1e || c == 0x1f || c == '\n' || c == '\r') c = ' ';
-        b->data[b->len++] = c;
+        if (c < 0x80) {
+            if (c == 0x1e || c == 0x1f || c == '\n' || c == '\r') c = ' ';
+            b->data[b->len++] = c;
+            i++;
+        } else if ((c & 0xE0) == 0xC0 && c >= 0xC2 && i + 1 < n && ((uint8_t)s[i + 1] & 0xC0) == 0x80) {
+            b->data[b->len++] = c;
+            b->data[b->len++] = (uint8_t)s[i + 1];
+            i += 2;
+        } else if ((c & 0xF0) == 0xE0 && i + 2 < n &&
+                   ((uint8_t)s[i + 1] & 0xC0) == 0x80 && ((uint8_t)s[i + 2] & 0xC0) == 0x80 &&
+                   !(c == 0xE0 && (uint8_t)s[i + 1] < 0xA0) &&
+                   !(c == 0xED && (uint8_t)s[i + 1] >= 0xA0)) {
+            b->data[b->len++] = c;
+            b->data[b->len++] = (uint8_t)s[i + 1];
+            b->data[b->len++] = (uint8_t)s[i + 2];
+            i += 3;
+        } else if ((c & 0xF8) == 0xF0 && c <= 0xF4 && i + 3 < n &&
+                   ((uint8_t)s[i + 1] & 0xC0) == 0x80 && ((uint8_t)s[i + 2] & 0xC0) == 0x80 &&
+                   ((uint8_t)s[i + 3] & 0xC0) == 0x80 &&
+                   !(c == 0xF0 && (uint8_t)s[i + 1] < 0x90) &&
+                   !(c == 0xF4 && (uint8_t)s[i + 1] >= 0x90)) {
+            b->data[b->len++] = c;
+            b->data[b->len++] = (uint8_t)s[i + 1];
+            b->data[b->len++] = (uint8_t)s[i + 2];
+            b->data[b->len++] = (uint8_t)s[i + 3];
+            i += 4;
+        } else {
+            b->data[b->len++] = '?';
+            i++;
+        }
     }
 }
 
