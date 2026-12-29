@@ -629,17 +629,13 @@ pub fn apply_once(ctl: str, settings_path: str, dry_run: bool)
     }
     let rnd_s = rnd_hex.to_str() ?? "0"
     let tmp_path = std.path.join(parent, ".omniwm-monitors.${pid}.${rnd_s}.tmp")
-    let wrote_tmp = false
+    errdefer {
+        let _ = try { std.sys.Fs.remove(tmp_path)? } catch { std.sys.IoError { .. } => () }
+    }
     try {
         std.sys.write_text(tmp_path, updated)?
-        wrote_tmp = true
     } catch {
         std.sys.IoError { .. } => fail MonitorError { message: "cannot write temp file ${tmp_path}" }
-    }
-    errdefer {
-        if wrote_tmp {
-            let _ = try { std.sys.Fs.remove(tmp_path)? } catch { std.sys.IoError { .. } => () }
-        }
     }
 
     let resolved2 = try {
@@ -658,7 +654,6 @@ pub fn apply_once(ctl: str, settings_path: str, dry_run: bool)
     }
     try {
         std.sys.Fs.rename(tmp_path, resolved)?
-        wrote_tmp = false
     } catch {
         std.sys.IoError { .. } => fail MonitorError { message: "cannot replace ${resolved}" }
     }

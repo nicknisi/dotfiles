@@ -67,7 +67,7 @@ grep -q 'launchctl kickstart -k .*/com.nicknisi.omniwm-monitors' "$tmp/mac-parti
 mkdir -p "$tmp/bin-noblood" "$tmp/mac-noblood"
 for name in uname swiftc launchctl; do ln -s "$tmp/bin/fake" "$tmp/bin-noblood/$name"; done
 if env -i HOME="$tmp/mac-noblood" PATH="$tmp/bin-noblood:/usr/bin:/bin" MISE_OFFLINE=1 DOTFILES_DIR="$root" \
-  MISE_GLOBAL_CONFIG_FILE="$tmp/config/config.toml" OS=Darwin \
+  MISE_GLOBAL_CONFIG_FILE="$tmp/config/config.toml" OS=Darwin BLOOD_BIN="$tmp/nonexistent-blood" \
   sh "$root/config/mise/bootstrap-macos.sh" "$root" >/dev/null 2>&1; then
   echo "expected missing blood to fail bootstrap-macos.sh" >&2
   exit 1
