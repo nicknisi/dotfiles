@@ -132,12 +132,21 @@ vim.api.nvim_create_autocmd("VimEnter", {
           "rust",
           "yaml",
           "astro",
+          "vim",
         }) do
           vim.cmd.enew()
           vim.bo.filetype = ft
           local parser = assert(vim.treesitter.get_parser(), ft .. " parser missing")
           parser:parse()
           assert(vim.treesitter.query.get(parser:lang(), "highlights"), ft .. " highlights missing")
+          vim.treesitter.query.get(parser:lang(), "injections")
+        end
+      end)
+      check("installed treesitter queries compile cleanly", function()
+        for _, lang in ipairs(require("nvim-treesitter").get_installed("parsers")) do
+          for _, query in ipairs({ "highlights", "injections", "folds", "locals", "textobjects" }) do
+            vim.treesitter.query.get(lang, query)
+          end
         end
       end)
       check("TypeScript and Deno stay separate in one session", function()
