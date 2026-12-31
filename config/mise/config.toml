@@ -45,6 +45,7 @@ superfile = "latest"
 # git
 "github:nicknisi/diffdad" = "latest"
 "github:nicknisi/fleet" = "latest"
+"github:nicknisi/knurl" = "latest"
 "github:nicknisi/tm" = "latest"
 "github:nicknisi/sessions" = "latest"
 uv = "0.12.12"
@@ -412,6 +413,7 @@ minimum_release_age_excludes = [
   "npm:@nicknisi/secondlook",
   "github:nicknisi/diffdad",
   "github:nicknisi/fleet",
+  "github:nicknisi/knurl",
   "github:nicknisi/tm",
   "github:nicknisi/sessions",
   "claude-code",
