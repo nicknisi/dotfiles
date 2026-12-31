@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Prefer the compiled TUI binary if installed (brew install nicknisi/formulae/tm)
+# Prefer the compiled TUI binary if installed (brew install nicknisi/tap/tm)
 HOMEBREW_TM="$(brew --prefix 2>/dev/null)/bin/tm"
 if [[ -x "$HOMEBREW_TM" ]]; then
   exec "$HOMEBREW_TM" "$@"
