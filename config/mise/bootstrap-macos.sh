@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the calendar helper and run the OmniWM producers as login agents.
+# Build the calendar and Blood helpers and run the OmniWM producers as login agents.
 set -eu
 
 repo=$1
@@ -9,9 +9,19 @@ if [ ! -x "$calbin" ] || [ "$cal/main.swift" -nt "$calbin" ] || [ "$cal/Info.pli
   swiftc -O "$cal/main.swift" -o "$calbin" -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$cal/Info.plist"
   launchctl kickstart -k "gui/$(id -u)/com.nicknisi.omniwm-calendar" 2>/dev/null || true
 fi
+build_rc=0
+built=$(sh "$repo/tools/build.sh") || build_rc=$?
+if [ -n "$built" ]; then
+  printf '%s\n' "$built"
+  for name in omniwm-monitors omniwm-agents; do
+    case "$built" in
+      *"/$name"*) launchctl kickstart -k "gui/$(id -u)/com.nicknisi.$name" 2>/dev/null || true ;;
+    esac
+  done
+fi
+[ "$build_rc" -eq 0 ] || exit "$build_rc"
 for name in omniwm-monitors omniwm-agents omniwm-calendar; do
-  program="$repo/bin/$name"
-  [ "$name" = omniwm-calendar ] && program="$calbin"
+  program="$HOME/.local/bin/$name"
   label=com.nicknisi.$name
   plist="$HOME/Library/LaunchAgents/$label.plist"
   cat >"$plist.new" <<EOF

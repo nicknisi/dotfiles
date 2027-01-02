@@ -1,0 +1,78 @@
+namespace omniwm_monitors
+
+test "should_apply handles workspace-bar and display-changed" {
+    let bar_on = r#"{"channel":"workspace-bar","result":{"payload":{"monitors":[{"id":"d1","enabled":true}]}}}"#
+    let bar_off = r#"{"channel":"workspace-bar","result":{"payload":{"monitors":[{"id":"d1","enabled":false}]}}}"#
+
+    let d0 = should_apply(r#"{"kind":"subscribe"}"#, .None)
+    assert !d0.apply && d0.next_bar.is_none()
+
+    let init_map: Map<str, bool> = Map.new()
+    init_map.insert("d1", true)
+    let d1 = should_apply("not-json", .Some(init_map.clone()))
+    assert !d1.apply
+
+    let d2 = should_apply(r#"{"channel":"display-changed"}"#, .Some(init_map.clone()))
+    assert d2.apply
+
+    let d3 = should_apply(bar_on, .None)
+    assert d3.apply && d3.next_bar.is_some()
+
+    let d4 = should_apply(bar_on, .Some(init_map.clone()))
+    assert !d4.apply
+
+    let d5 = should_apply(bar_off, .Some(init_map.clone()))
+    assert d5.apply
+
+    for bad in ["null", "[]", r#"{"channel":"workspace-bar","result":null}"#, r#"{"channel":"workspace-bar","result":{"payload":{"monitors":[{}]}}}"#] {
+        let db = should_apply(bad, .Some(init_map.clone()))
+        assert !db.apply
+    }
+}
+
+test "parse_settings rejects computed expressions and null" {
+    let valid = "--!strict\nlocal settings: OmniWMSettings = {\n    gaps = { outer = { top = 12 } }, -- keep\n    monitorDwindleOverrides = {},\n    monitorGapOverrides = {},\n}\nreturn settings\n"
+    let doc = parse_settings(valid)?
+    assert doc.data.contains("gaps")
+
+    let broken = valid.replace("top = 12", "top = compute()")
+    let failed = try {
+        let _ = parse_settings(broken)?
+        false
+    } catch {
+        ParseError { .. } => true
+    }
+    assert failed
+}
+
+test "update_text patches overrides and preserves comments" {
+    provide { std.sys.Host } {
+        let empty = "--!strict\nlocal settings: OmniWMSettings = {\n    gaps = { outer = { top = 12 } }, -- keep this comment\n    monitorDwindleOverrides = {},\n    monitorGapOverrides = {},\n}\nreturn settings\n"
+        let displays: Vec<Display> = [
+            Display {
+                id: "d1",
+                uuid: "01234567-89ab-cdef-0123-456789abcdef",
+                name: "Test \"Display\" \\ 画面",
+                frame: Rect { x: 0.0, y: -100.0, width: 1920.0, height: 1080.0 },
+                visible_frame: .None,
+                menu_bar_height: .Some(24.0),
+            },
+        ]
+        let bars: Map<str, bool> = Map.new()
+        bars.insert("d1", false)
+        let out = update_text(empty, displays.view_of(), bars)?
+        assert out.contains("-- keep this comment")
+        assert out.contains("singleWindowFit = \"1600x860\"")
+        assert out.contains("outerGapTop = 74")
+
+        // Toggle bar on -> outerGapTop becomes 36
+        let bars2: Map<str, bool> = Map.new()
+        bars2.insert("d1", true)
+        let out2 = update_text(out, displays.view_of(), bars2)?
+        assert out2.contains("outerGapTop = 36")
+
+        // Idempotent second run
+        let out3 = update_text(out2, displays.view_of(), bars2)?
+        assert out3 == out2
+    }
+}

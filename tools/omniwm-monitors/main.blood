@@ -1,0 +1,780 @@
+namespace omniwm_monitors
+
+pub const DEFAULT_CTL: str = "/Applications/OmniWM.app/Contents/MacOS/omniwmctl"
+pub const WIDTH_RATIO: f64 = 5.0 / 6.0
+pub const HEIGHT_RATIO: f64 = 0.8
+pub const TOP_CLEARANCE: f64 = 50.0
+pub const BAR_CLEARANCE: f64 = 12.0
+pub const FITS_TABLE: str = "monitorDwindleOverrides"
+pub const GAPS_TABLE: str = "monitorGapOverrides"
+
+pub extern service OmSys {
+    fn is_executable(@ptr path: [u8], len: i32) -> i32 = "om_is_executable"
+}
+
+@derive(Show)
+pub struct MonitorError {
+    pub message: str,
+}
+
+@derive(Copy, Eq, Show)
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+pub struct Display {
+    pub id: str,
+    pub uuid: str,
+    pub name: str,
+    pub frame: Rect,
+    pub visible_frame: Option<Rect>,
+    pub menu_bar_height: Option<f64>,
+}
+
+priv struct TextEdit {
+    start: u64,
+    end: u64,
+    replacement: str,
+}
+
+pub struct ApplyDecision {
+    pub apply: bool,
+    pub next_bar: Option<Map<str, bool>>,
+}
+
+priv fn to_upper_ascii(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for b in std.bytes.of_str(s) {
+        if b >= 97u8 && b <= 122u8 {
+            out.push_byte(b - 32u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn is_hex_byte(b: u8) -> bool {
+    (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 70u8) || (b >= 97u8 && b <= 102u8)
+}
+
+pub fn normalize_uuid(raw: str) -> str fails { MonitorError } {
+    // Accepts canonical 36-char UUID (8-4-4-4-12) or 32-char hex, optional braces.
+    let s = raw.trim()
+    let inner = if s.starts_with("{") && s.ends_with("}") && s.len() >= 2u64 {
+        s[1u64..(s.len() - 1u64)].clone()
+    } else {
+        s
+    }
+    let hex = std.bytes.Bytes.with_capacity(32u64)
+    let bytes = std.bytes.of_str(inner)
+    for b in bytes {
+        if b == 45u8 { continue }
+        if !is_hex_byte(b) {
+            fail MonitorError { message: "invalid UUID: ${raw}" }
+        }
+        if b >= 97u8 && b <= 102u8 {
+            hex.push_byte(b - 32u8)
+        } else {
+            hex.push_byte(b)
+        }
+    }
+    if hex.len() != 32u64 {
+        fail MonitorError { message: "invalid UUID: ${raw}" }
+    }
+    let h = hex.view_of()
+    let out = std.bytes.Bytes.with_capacity(36u64)
+    for i in 0u64..32u64 {
+        if i == 8u64 || i == 12u64 || i == 16u64 || i == 20u64 {
+            out.push_byte(45u8)
+        }
+        out.push_byte(h[i])
+    }
+    out.to_str() ?? ""
+}
+
+priv fn hex_char_upper(n: u8) -> u8 {
+    if n < 10u8 { 48u8 + n } else { 55u8 + n }
+}
+
+pub fn uuid4_upper() -> str needs { std.sys.Random } fails { MonitorError } {
+    let raw = try {
+        std.sys.Random.bytes(16u64)?
+    } catch {
+        e => fail MonitorError { message: "failed to generate UUID: ${e.message()}" }
+    }
+    let bytes: [u8; 16] = [
+        raw[0u64],
+        raw[1u64],
+        raw[2u64],
+        raw[3u64],
+        raw[4u64],
+        raw[5u64],
+        (raw[6u64] & 15u8) | 64u8,
+        raw[7u64],
+        (raw[8u64] & 63u8) | 128u8,
+        raw[9u64],
+        raw[10u64],
+        raw[11u64],
+        raw[12u64],
+        raw[13u64],
+        raw[14u64],
+        raw[15u64],
+    ]
+    let out = std.bytes.Bytes.with_capacity(36u64)
+    for i in 0u64..16u64 {
+        if i == 4u64 || i == 6u64 || i == 8u64 || i == 10u64 {
+            out.push_byte(45u8)
+        }
+        let v = bytes[i]
+        out.push_byte(hex_char_upper(v >> 4u8))
+        out.push_byte(hex_char_upper(v & 15u8))
+    }
+    out.to_str() ?? ""
+}
+
+pub fn round_half_even(x: f64) -> i64 {
+    let neg = x < 0.0
+    let a = if neg { 0.0 - x } else { x }
+    let fl = a.to_i64()
+    let frac = a - fl.to_f64()
+    let res = if frac > 0.5 {
+        fl + 1i64
+    } else if frac < 0.5 {
+        fl
+    } else if fl % 2i64 == 0i64 {
+        fl
+    } else {
+        fl + 1i64
+    }
+    if neg { 0i64 - res } else { res }
+}
+
+priv fn json_quote(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 2u64)
+    std.json.push_str(mut out, s)
+    out.to_str() ?? "\"\""
+}
+
+priv fn make_str_entry(id: str, display_uuid: str, name: str, key: str, value: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(200u64)
+    out.push_str("        {\n")
+    out.push_str("            id = ")
+    out.push_str(json_quote(id))
+    out.push_str(",\n            monitorDisplayUUID = ")
+    out.push_str(json_quote(display_uuid))
+    out.push_str(",\n            monitorName = ")
+    out.push_str(json_quote(name))
+    out.push_str(",\n            ")
+    out.push_str(key)
+    out.push_str(" = ")
+    out.push_str(json_quote(value))
+    out.push_str(",\n        },\n")
+    out.to_str() ?? ""
+}
+
+priv fn make_int_entry(id: str, display_uuid: str, name: str, key: str, value: i64) -> str {
+    let out = std.bytes.Bytes.with_capacity(200u64)
+    out.push_str("        {\n")
+    out.push_str("            id = ")
+    out.push_str(json_quote(id))
+    out.push_str(",\n            monitorDisplayUUID = ")
+    out.push_str(json_quote(display_uuid))
+    out.push_str(",\n            monitorName = ")
+    out.push_str(json_quote(name))
+    out.push_str(",\n            ")
+    out.push_str(key)
+    out.push_str(" = ")
+    out.push_i64(value)
+    out.push_str(",\n        },\n")
+    out.to_str() ?? ""
+}
+
+priv fn index_overrides(val: LuauVal) -> Map<str, u64> fails { MonitorError } {
+    let rows = match val {
+        .Arr(r) => r,
+        .Obj(m) if m.is_empty() => [],
+        _ => fail MonitorError { message: "expected a list of monitor overrides" }
+    }
+    let result: Map<str, u64> = Map.new()
+    for i in 0u64..rows.len() {
+        let fields = match rows[i] {
+            .Obj(m) => m,
+            _ => fail MonitorError { message: "invalid monitor override" }
+        }
+        let uuid_str = match fields.lookup("monitorDisplayUUID") {
+            .Some(.Str(s)) => s,
+            _ => fail MonitorError { message: "invalid monitor override" }
+        }
+        let key = to_upper_ascii(uuid_str)
+        if result.contains(key) {
+            fail MonitorError { message: "duplicate monitor override: ${key}" }
+        }
+        result.insert(key, i)
+    }
+    result
+}
+
+priv fn global_outer_top(data: Map<str, LuauVal>) -> f64 fails { MonitorError } {
+    let gaps = match data.lookup("gaps") {
+        .Some(.Obj(m)) => m,
+        _ => fail MonitorError { message: "missing gaps table" }
+    }
+    let outer = match gaps.lookup("outer") {
+        .Some(.Obj(m)) => m,
+        _ => fail MonitorError { message: "missing gaps.outer table" }
+    }
+    match outer.lookup("top") {
+        .Some(.Num(n)) => n,
+        _ => fail MonitorError { message: "missing gaps.outer.top" }
+    }
+}
+
+priv fn row_outer_gap_top(data: Map<str, LuauVal>, idx: u64) -> Option<f64> {
+    let rows = match data.lookup(GAPS_TABLE) {
+        .Some(.Arr(r)) => r,
+        _ => return .None,
+    }
+    if idx >= rows.len() { return .None }
+    let fields = match rows[idx] {
+        .Obj(m) => m,
+        _ => return .None,
+    }
+    match fields.lookup("outerGapTop") {
+        .Some(.Num(n)) => .Some(n),
+        _ => .None,
+    }
+}
+
+pub fn update_text(text: str, displays: [Display], bar_on: Map<str, bool>) -> str
+    needs { std.sys.Random, std.sys.Stdio }
+    fails { MonitorError }
+{
+    let doc = try {
+        parse_settings(text)?
+    } catch {
+        ParseError { message } => fail MonitorError { message }
+    }
+    let global_top = global_outer_top(doc.data)?
+    let fits_val = match doc.data.lookup(FITS_TABLE) {
+        .Some(v) => v,
+        .None => fail MonitorError { message: "missing ${FITS_TABLE}" }
+    }
+    let gaps_val = match doc.data.lookup(GAPS_TABLE) {
+        .Some(v) => v,
+        .None => fail MonitorError { message: "missing ${GAPS_TABLE}" }
+    }
+    let fit_index = index_overrides(fits_val)?
+    let gap_index = index_overrides(gaps_val)?
+
+    let fit_adds: Vec<str> = []
+    let gap_adds: Vec<str> = []
+    let edits: Vec<TextEdit> = []
+    let seen: Set<str> = Set.new()
+
+    for d in displays {
+        let bar_enabled_opt = bar_on.lookup(d.id)
+        if d.uuid.is_empty() || bar_enabled_opt.is_none() {
+            std.sys.Stdio.eprintln("skip ${d.name}: waiting for display UUID and bar state")
+            continue
+        }
+        let is_bar_on = bar_enabled_opt ?? false
+        let key = normalize_uuid(d.uuid)?
+        if seen.contains(key) { continue }
+        let _ = seen.insert(key.clone())
+
+        if !fit_index.contains(key) {
+            let w = round_half_even(d.frame.width * WIDTH_RATIO / 10.0) * 10i64
+            let h = round_half_even(d.frame.height * HEIGHT_RATIO / 10.0) * 10i64
+            let id = uuid4_upper()?
+            fit_adds.push(make_str_entry(id, key, d.name, "singleWindowFit", "${w}x${h}"))
+        }
+
+        let menu = match d.menu_bar_height {
+            .Some(m) => m,
+            .None => match d.visible_frame {
+                .Some(vf) => d.frame.y + d.frame.height - vf.y - vf.height,
+                .None => fail MonitorError { message: "display ${d.name} missing menuBarHeight and visibleFrame" }
+            }
+        }
+        let clearance = if is_bar_on { BAR_CLEARANCE } else { TOP_CLEARANCE }
+        let top = round_half_even(menu + clearance)
+
+        match gap_index.lookup(key) {
+            .None => {
+                if top.to_f64() != global_top {
+                    let id = uuid4_upper()?
+                    gap_adds.push(make_int_entry(id, key, d.name, "outerGapTop", top))
+                }
+            }
+            .Some(idx) => {
+                match row_outer_gap_top(doc.data, idx) {
+                    .None => {
+                        let sk = span_key([GAPS_TABLE, "${idx}"])
+                        let .Some(sp) = doc.spans.lookup(sk) else {
+                            fail MonitorError { message: "missing span for ${GAPS_TABLE}[${idx}]" }
+                        }
+                        let pos = sp.start + 1u64
+                        edits.push(TextEdit {
+                            start: pos,
+                            end: pos,
+                            replacement: "\n            outerGapTop = ${top},",
+                        })
+                    }
+                    .Some(cur) => {
+                        if cur != top.to_f64() {
+                            let sk = span_key([GAPS_TABLE, "${idx}", "outerGapTop"])
+                            let .Some(sp) = doc.spans.lookup(sk) else {
+                                fail MonitorError { message: "missing span for outerGapTop" }
+                            }
+                            edits.push(TextEdit {
+                                start: sp.start,
+                                end: sp.end,
+                                replacement: "${top}",
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if !fit_adds.is_empty() {
+        append_table_edit(text, doc.spans, FITS_TABLE, fit_adds.view_of(), mut edits)?
+    }
+    if !gap_adds.is_empty() {
+        append_table_edit(text, doc.spans, GAPS_TABLE, gap_adds.view_of(), mut edits)?
+    }
+
+    if edits.is_empty() {
+        return text.clone()
+    }
+
+    edits.sort_by { (a: TextEdit, b: TextEdit) -> std.Ordering =>
+        if a.start > b.start {
+            .Less
+        } else if a.start < b.start {
+            .Greater
+        } else {
+            b.end.cmp(a.end)
+        }
+    }
+
+    let updated = text.clone()
+    for e in edits {
+        let prefix = updated[0u64..e.start].clone()
+        let suffix = updated[e.end..updated.len()].clone()
+        let next = std.bytes.Bytes.with_capacity(prefix.len() + e.replacement.len() + suffix.len())
+        next.push_str(prefix)
+        next.push_str(e.replacement)
+        next.push_str(suffix)
+        updated = next.to_str() ?? updated
+    }
+
+    // Never publish a patch we cannot read back.
+    let _ = try {
+        parse_settings(updated)?
+    } catch {
+        ParseError { message } => fail MonitorError { message }
+    }
+    updated
+}
+
+priv fn trim_end_ws(s: str) -> str {
+    let bytes = std.bytes.of_str(s)
+    let end = bytes.len()
+    while end > 0u64 {
+        let b = bytes[end - 1u64]
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 {
+            end = end - 1u64
+        } else {
+            break
+        }
+    }
+    s[0u64..end].clone()
+}
+
+priv fn append_table_edit(
+    text: str,
+    spans: Map<str, Span>,
+    table: str,
+    rows: [str],
+    mut edits: Vec<TextEdit>,
+) fails { MonitorError } {
+    let .Some(sp) = spans.lookup(span_key([table.clone()])) else {
+        fail MonitorError { message: "missing span for ${table}" }
+    }
+    let inner = text[(sp.start + 1u64)..(sp.end - 1u64)].clone()
+    let body = trim_end_ws(inner)
+    let pos = sp.start + 1u64 + body.len()
+    if !body.is_empty() && !body.ends_with(",") {
+        fail MonitorError { message: "expected a trailing comma in ${table}" }
+    }
+    let rep = std.bytes.Bytes.new()
+    rep.push_byte(10u8)
+    for r in rows {
+        rep.push_str(r)
+    }
+    rep.push_str("    ")
+    edits.push(TextEdit {
+        start: pos,
+        end: sp.end - 1u64,
+        replacement: rep.to_str() ?? "",
+    })
+}
+
+pub fn parse_bar_state(cur: std.json.Cursor) -> Map<str, bool> fails { MonitorError } {
+    let result = try { cur.field("result")? } catch { std.json.Bad { .. } => fail MonitorError { message: "invalid workspace-bar state" } }
+    let payload = try { result.field("payload")? } catch { std.json.Bad { .. } => fail MonitorError { message: "invalid workspace-bar state" } }
+    let monitors = try { payload.field("monitors")? } catch { std.json.Bad { .. } => fail MonitorError { message: "invalid workspace-bar state" } }
+    let mk = try { monitors.kind()? } catch { std.json.Bad { .. } => fail MonitorError { message: "invalid workspace-bar state" } }
+    if mk != .Array {
+        fail MonitorError { message: "invalid workspace-bar state" }
+    }
+    let out: Map<str, bool> = Map.new()
+    loop (c: std.json.Cursor = monitors) {
+        let next = try { c.next_elem()? } catch { std.json.Bad { .. } => fail MonitorError { message: "invalid workspace-bar state" } }
+        let .Some(item) = next else { break }
+        let id = try { item.field("id")?.as_str()? } catch { std.json.Bad { .. } => fail MonitorError { message: "invalid workspace-bar state" } }
+        let en = try { item.field("enabled")?.as_bool()? } catch { std.json.Bad { .. } => fail MonitorError { message: "invalid workspace-bar state" } }
+        out.insert(id, en)
+        continue(c)
+    }
+    out
+}
+
+priv fn maps_eq(a: Map<str, bool>, b: Map<str, bool>) -> bool {
+    if a.len() != b.len() { return false }
+    for k in a.keys_view() {
+        let va = a.lookup(k)
+        let vb = b.lookup(k)
+        if va != vb { return false }
+    }
+    true
+}
+
+pub fn should_apply(line: str, last_bar: Option<Map<str, bool>>) -> ApplyDecision {
+    let bytes = std.bytes.of_str(line)
+    let cur = std.json.Cursor.new(bytes.view_of())
+    let kind = try { cur.kind()? } catch { std.json.Bad { .. } => return ApplyDecision { apply: false, next_bar: last_bar.clone() } }
+    if kind != .Object {
+        return ApplyDecision { apply: false, next_bar: last_bar.clone() }
+    }
+    let channel = try { cur.field("channel")?.as_str()? } catch { std.json.Bad { .. } => return ApplyDecision { apply: false, next_bar: last_bar.clone() } }
+    if channel == "workspace-bar" {
+        let state = try {
+            parse_bar_state(cur)?
+        } catch {
+            MonitorError { .. } => return ApplyDecision { apply: false, next_bar: last_bar.clone() }
+        }
+        let changed = match last_bar {
+            .Some(prev) => !maps_eq(state, prev),
+            .None => true,
+        }
+        return ApplyDecision { apply: changed, next_bar: .Some(state) }
+    }
+    ApplyDecision { apply: channel == "display-changed", next_bar: last_bar.clone() }
+}
+
+priv fn parse_rect(cur: std.json.Cursor) -> Rect fails { MonitorError } {
+    try {
+        Rect {
+            x: cur.f64_or("x", 0.0)?,
+            y: cur.f64_or("y", 0.0)?,
+            width: cur.field("width")?.as_f64()?,
+            height: cur.field("height")?.as_f64()?,
+        }
+    } catch {
+        std.json.Bad { .. } => fail MonitorError { message: "invalid display frame" }
+    }
+}
+
+pub fn parse_displays_json(raw: str) -> Vec<Display> fails { MonitorError } {
+    let bytes = std.bytes.of_str(raw)
+    let cur = std.json.Cursor.new(bytes.view_of())
+    let arr = try {
+        cur.field("result")?.field("payload")?.field("displays")?
+    } catch {
+        std.json.Bad { .. } => fail MonitorError { message: "invalid displays payload" }
+    }
+    let out: Vec<Display> = []
+    loop (c: std.json.Cursor = arr) {
+        let next = try { c.next_elem()? } catch { std.json.Bad { .. } => fail MonitorError { message: "invalid displays payload" } }
+        let .Some(item) = next else { break }
+        let id = try { item.str_or("id", "")? } catch { std.json.Bad { .. } => fail MonitorError { message: "invalid display id" } }
+        let uuid = try { item.str_or("uuid", "")? } catch { std.json.Bad { .. } => "" }
+        let name = try { item.str_or("name", "")? } catch { std.json.Bad { .. } => "" }
+        let frame = parse_rect(try { item.field("frame")? } catch { std.json.Bad { .. } => fail MonitorError { message: "missing display frame" } })?
+        let visible_frame: Option<Rect> = match (try { item.opt_field("visibleFrame")? } catch { std.json.Bad { .. } => .None }) {
+            .Some(vf) => .Some(parse_rect(vf)?),
+            .None => .None,
+        }
+        let menu_bar_height: Option<f64> = try { item.opt_f64("menuBarHeight")? } catch { std.json.Bad { .. } => .None }
+        out.push(Display { id, uuid, name, frame, visible_frame, menu_bar_height })
+        continue(c)
+    }
+    out
+}
+
+priv fn run_ctl(ctl: str, args: [str]) -> str needs { std.sys.Process } fails { MonitorError } {
+    let cmd = std.sys.command(ctl)
+    for a in args { std.sys.arg(mut cmd, a) }
+    let out = try {
+        std.sys.Process.run_status(cmd)?
+    } catch {
+        std.sys.IoError { kind, .. } => fail MonitorError { message: "omniwmctl failed: ${kind.message()}" }
+    }
+    match out.status {
+        .Code { code: 0u8 } => out.stdout,
+        _ => fail MonitorError { message: "omniwmctl exited non-zero: ${out.stderr}" }
+    }
+}
+
+pub fn unified_diff_simple(before: str, after: str) -> str {
+    let a = before.lines()
+    let b = after.lines()
+    let prefix: u64 = 0u64
+    let min_len = if a.len() < b.len() { a.len() } else { b.len() }
+    while prefix < min_len && a[prefix] == b[prefix] {
+        prefix = prefix + 1u64
+    }
+    let a_end = a.len()
+    let b_end = b.len()
+    while a_end > prefix && b_end > prefix && a[a_end - 1u64] == b[b_end - 1u64] {
+        a_end = a_end - 1u64
+        b_end = b_end - 1u64
+    }
+    if prefix == a_end && prefix == b_end { return "" }
+    let ctx_start = if prefix > 0u64 { prefix - 1u64 } else { 0u64 }
+    let a_ctx_end = if a_end < a.len() { a_end + 1u64 } else { a.len() }
+    let b_ctx_end = if b_end < b.len() { b_end + 1u64 } else { b.len() }
+    let out = std.bytes.Bytes.new()
+    out.push_str("--- settings.luau\n+++ settings.luau\n@@ -")
+    out.push_u64(ctx_start + 1u64)
+    out.push_byte(44u8)
+    out.push_u64(a_ctx_end - ctx_start)
+    out.push_str(" +")
+    out.push_u64(ctx_start + 1u64)
+    out.push_byte(44u8)
+    out.push_u64(b_ctx_end - ctx_start)
+    out.push_str(" @@\n")
+    for i in ctx_start..prefix {
+        out.push_byte(32u8)
+        out.push_str(a[i])
+        out.push_byte(10u8)
+    }
+    for i in prefix..a_end {
+        out.push_byte(45u8)
+        out.push_str(a[i])
+        out.push_byte(10u8)
+    }
+    for i in prefix..b_end {
+        out.push_byte(43u8)
+        out.push_str(b[i])
+        out.push_byte(10u8)
+    }
+    for i in a_end..a_ctx_end {
+        out.push_byte(32u8)
+        out.push_str(a[i])
+        out.push_byte(10u8)
+    }
+    out.to_str() ?? ""
+}
+
+pub fn apply_once(ctl: str, settings_path: str, dry_run: bool)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+    fails { MonitorError }
+{
+    let resolved = try {
+        std.sys.Fs.resolve(settings_path)?
+    } catch {
+        std.sys.IoError { .. } => fail MonitorError { message: "cannot resolve ${settings_path}" }
+    }
+    let text = try {
+        std.sys.Fs.read_text(resolved)?
+    } catch {
+        std.sys.IoError { .. } => fail MonitorError { message: "cannot read ${resolved}" }
+        std.Malformed { .. } => fail MonitorError { message: "invalid UTF-8 in ${resolved}" }
+    }
+
+    let displays_raw = run_ctl(ctl, ["query", "displays", "--format", "json"])?
+    let displays = parse_displays_json(displays_raw)?
+    let bar_raw = run_ctl(ctl, ["query", "workspace-bar", "--format", "json"])?
+    let bar_bytes = std.bytes.of_str(bar_raw)
+    let bar_on = parse_bar_state(std.json.Cursor.new(bar_bytes.view_of()))?
+
+    let updated = update_text(text, displays.view_of(), bar_on)?
+    if updated == text { return }
+
+    if dry_run {
+        let diff = unified_diff_simple(text, updated)
+        let _ = try { std.sys.Stdio.write_out(std.bytes.of_str(diff).view_of())? } catch { std.sys.IoError { .. } => () }
+        return
+    }
+
+    let parent = try { std.path.parent(resolved)? } catch { NotFound => "." }
+    let pid = std.sys.Process.pid()
+    let rnd_bytes = try {
+        std.sys.Random.bytes(8u64)?
+    } catch {
+        e => fail MonitorError { message: "failed to generate temp name: ${e.message()}" }
+    }
+    let rnd_hex = std.bytes.Bytes.with_capacity(16u64)
+    for b in rnd_bytes {
+        rnd_hex.push_byte(hex_char_upper(b >> 4u8))
+        rnd_hex.push_byte(hex_char_upper(b & 15u8))
+    }
+    let rnd_s = rnd_hex.to_str() ?? "0"
+    let tmp_path = std.path.join(parent, ".omniwm-monitors.${pid}.${rnd_s}.tmp")
+    errdefer {
+        let _ = try { std.sys.Fs.remove(tmp_path)? } catch { std.sys.IoError { .. } => () }
+    }
+    try {
+        std.sys.write_text(tmp_path, updated)?
+    } catch {
+        std.sys.IoError { .. } => fail MonitorError { message: "cannot write temp file ${tmp_path}" }
+    }
+
+    let resolved2 = try {
+        std.sys.Fs.resolve(settings_path)?
+    } catch {
+        std.sys.IoError { .. } => fail MonitorError { message: "settings changed during display update" }
+    }
+    let text2 = try {
+        std.sys.Fs.read_text(resolved)?
+    } catch {
+        std.sys.IoError { .. } => fail MonitorError { message: "settings changed during display update" }
+        std.Malformed { .. } => fail MonitorError { message: "settings changed during display update" }
+    }
+    if resolved2 != resolved || text2 != text {
+        fail MonitorError { message: "settings changed during display update" }
+    }
+    try {
+        std.sys.Fs.rename(tmp_path, resolved)?
+    } catch {
+        std.sys.IoError { .. } => fail MonitorError { message: "cannot replace ${resolved}" }
+    }
+    let msg = "updated monitor overrides in ${settings_path}\n"
+    let _ = try { std.sys.Stdio.write_out(std.bytes.of_str(msg).view_of())? } catch { std.sys.IoError { .. } => () }
+}
+
+priv fn watch_loop(ctl: str, settings_path: str) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+{
+    let cmd = std.sys.command(ctl)
+    std.sys.arg(mut cmd, "subscribe")
+    std.sys.arg(mut cmd, "display-changed,workspace-bar")
+    std.sys.arg(mut cmd, "--reconnect")
+    std.sys.arg(mut cmd, "--format")
+    std.sys.arg(mut cmd, "ndjson")
+    let opts = std.sys.SpawnOptions {
+        stdin: .Null,
+        stdout: .Capture,
+        stderr: .Inherit,
+        own_group: false,
+        reset_sigpipe: false,
+        detached: false,
+    }
+    let child = try {
+        std.sys.spawn_io(cmd, opts)?
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("omniwm-monitors: failed to start omniwmctl subscribe")
+            return 1u8
+        }
+    }
+
+    let pending = std.bytes.Bytes.new()
+    let chunk = std.bytes.Bytes.with_capacity(4096u64)
+    let last_bar: Option<Map<str, bool>> = .None
+
+    while true {
+        chunk.clear()
+        let n = try {
+            child.read_stdout_some(mut chunk)?
+        } catch {
+            std.sys.IoError { .. } => 0u64
+        }
+        if n == 0u64 { break }
+        pending.push_bytes(chunk.view_of())
+        // Drain complete newline-terminated lines.
+        while true {
+            let nl_pos: Option<u64> = .None
+            let pv = pending.view_of()
+            for i in 0u64..pv.len() {
+                if pv[i] == 10u8 {
+                    nl_pos = .Some(i)
+                    break
+                }
+            }
+            let .Some(pos) = nl_pos else { break }
+            let line = try { std.text.from_utf8_slice(pv[0u64..pos])? } catch { std.Malformed { .. } => "" }
+            let rest = std.bytes.Bytes.with_capacity(pv.len() - pos - 1u64)
+            if pos + 1u64 < pv.len() {
+                rest.push_bytes(pv[(pos + 1u64)..pv.len()])
+            }
+            pending = rest
+
+            let dec = should_apply(line, last_bar)
+            last_bar = dec.next_bar
+            if dec.apply {
+                try {
+                    apply_once(ctl, settings_path, false)?
+                } catch {
+                    MonitorError { message } => {
+                        last_bar = .None
+                        std.sys.Stdio.eprintln("omniwm-monitors: ${message}")
+                    }
+                }
+            }
+        }
+    }
+
+    let exit_st = try {
+        std.sys.IoChild.wait(move child)?
+    } catch {
+        std.sys.IoError { .. } => return 1u8
+    }
+    match exit_st {
+        .Code { code } => code,
+        .Signal { number } => 128u8 + number,
+        .Unknown => 1u8,
+    }
+}
+
+priv fn has_flag(args: [str], flag: str) -> bool {
+    for a in args {
+        if a == flag { return true }
+    }
+    false
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, OmSys } {
+        let ctl = std.sys.Env.var("OMNIWM_CTL") ?? DEFAULT_CTL
+        let ctl_bytes = std.bytes.of_str(ctl)
+        if OmSys.is_executable(ctl_bytes.view_of(), ctl_bytes.len().to_i32()) == 0i32 {
+            return 0u8
+        }
+        let home = std.sys.Env.var("HOME") ?? ""
+        let settings_path = std.sys.Env.var("OMNIWM_MONITORS_SETTINGS")
+            ?? std.path.join(home, ".config/omniwm/settings.luau")
+        let args = std.os.args()
+        if has_flag(args.view_of(), "--watch") {
+            return watch_loop(ctl, settings_path)
+        }
+        let dry_run = has_flag(args.view_of(), "--dry-run")
+        try {
+            apply_once(ctl, settings_path, dry_run)?
+            0u8
+        } catch {
+            MonitorError { message } => {
+                std.sys.Stdio.eprintln("omniwm-monitors: ${message}")
+                1u8
+            }
+        }
+    }
+}

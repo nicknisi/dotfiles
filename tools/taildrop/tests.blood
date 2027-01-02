@@ -1,0 +1,30 @@
+namespace taildrop
+
+test "target_arg validates hostnames and ipv6 and rejects hostile targets" {
+    provide { TdSys } {
+        assert target_arg("host-1.example.ts.net")? == "host-1.example.ts.net:"
+        assert target_arg("100.64.0.2")? == "100.64.0.2:"
+        assert target_arg("fd7a:115c:a1e0::2")? == "[fd7a:115c:a1e0::2]:"
+
+        for bad in ["", "--login-server=x", "-flag", "foo/bar", "a\\b", "bad:ipv6:nope", "a\nb"] {
+            let rejected = try {
+                let _ = target_arg(bad)?
+                false
+            } catch {
+                TdError { .. } => true
+            }
+            assert rejected
+        }
+    }
+}
+
+test "splitext matches os.path.splitext" {
+    let (b1, e1) = splitext("same.txt")
+    assert b1 == "same" && e1 == ".txt"
+    let (b2, e2) = splitext(".bashrc")
+    assert b2 == ".bashrc" && e2 == ""
+    let (b3, e3) = splitext("archive.tar.gz")
+    assert b3 == "archive.tar" && e3 == ".gz"
+    let (b4, e4) = splitext("README")
+    assert b4 == "README" && e4 == ""
+}

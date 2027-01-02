@@ -1,0 +1,46 @@
+namespace crew_jump
+
+test "choose_window picks unique pid or title match and rejects ambiguity" {
+    let title = "✳ Hypr launcher text color - dotfiles"
+    let c1 = HyprClient { address: "0xa1", pid: 2309i64, title: "zsh" }
+    let c2 = HyprClient { address: "0xb2", pid: 2309i64, title: title.clone() }
+    let c3 = HyprClient { address: "0xc3", pid: 7000i64, title: "pi" }
+
+    // Single window of pid
+    let single = choose_window([c1.clone()], [2792i64, 2554i64, 2309i64], title)
+    assert single.client is .Some(w) && w.address == "0xa1"
+
+    // Two windows, title disambiguates
+    let disamb = choose_window([c1.clone(), c2.clone()], [2792i64, 2309i64], title)
+    assert disamb.client is .Some(w) && w.address == "0xb2"
+
+    // Two windows with same title -> ambiguous
+    let dup = choose_window([HyprClient { address: "0xa1", pid: 2309i64, title: title.clone() }, c2.clone()], [2309i64], title)
+    assert dup.client.is_none()
+
+    // Two windows, no title -> ambiguous
+    let notitle = choose_window([c1.clone(), c2.clone()], [2309i64], "")
+    assert notitle.client.is_none()
+
+    // Separate pid per window (foot)
+    let foot = choose_window([c1, c3], [7002i64, 7001i64, 7000i64], "")
+    assert foot.client is .Some(w) && w.address == "0xc3"
+}
+
+test "validation blocks injection in address and pane id" {
+    assert is_valid_pane("%2")
+    assert !is_valid_pane("2; rm -rf /")
+    assert is_valid_address("0x5603affa7120")
+    assert !is_valid_address("0x1\" }) hl.dsp.exit() --")
+    let bad = HyprClient { address: "0x1\" }) hl.dsp.exit() --", pid: 1i64, title: "x" }
+    assert focus_command(bad).is_none()
+}
+
+test "parse_args enforces mutual exclusion and numeric pid" {
+    assert (try { let _ = parse_args([])?; false } catch { ArgError { .. } => true })
+    assert (try { let _ = parse_args(["--pane", "%2", "--pid", "1"])?; false } catch { ArgError { .. } => true })
+    assert (try { let _ = parse_args(["--pid", "x"])?; false } catch { ArgError { .. } => true })
+    assert (try { let _ = parse_args(["--bogus"])?; false } catch { ArgError { .. } => true })
+    let ok = parse_args(["--pane", "%2", "--dry-run"])?
+    assert ok.pane == "%2" && ok.dry && !ok.json
+}

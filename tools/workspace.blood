@@ -1,0 +1,10 @@
+Workspace {
+    toolchain: "0.0.25"
+    members: [
+        "omniwm-agents"
+        "omniwm-monitors"
+        "crew-jump"
+        "taildrop"
+        "shell-lock"
+    ]
+}

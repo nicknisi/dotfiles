@@ -1,0 +1,12 @@
+Package {
+    name: "omniwm_agents"
+    version: "0.1.0"
+    entry: "omniwm_agents.main"
+    ffi: Ffi {
+        symbols: ["oa_*"]
+        common: Link {
+            c_sources: ["shim.c"]
+            c_flags: ["-O2"]
+        }
+    }
+}

@@ -1,0 +1,68 @@
+namespace omniwm_agents
+
+test "age and etime formatting" {
+    assert age("05:03") == "5m"
+    assert age("02:00:00") == "2h"
+    assert age("3-01:00:00") == "3d"
+    assert age("09") == "9s"
+    assert etime_of(9i64) == "00:09"
+    assert etime_of(303i64) == "05:03"
+    assert etime_of(7200i64) == "02:00:00"
+    assert etime_of(90000i64) == "1-01:00:00"
+    assert age(etime_of(90000i64)) == "1d"
+}
+
+test "kind_of detection" {
+    assert kind_of("2.1.220") == .Some("claude")
+    assert kind_of("pi") == .Some("pi")
+    assert kind_of("codex") == .Some("codex")
+    assert kind_of("opencode") == .Some("opencode")
+    assert kind_of("node") == .None
+    assert kind_of("2.1") == .None
+}
+
+test "proc_stat handles parens and spaces in comm" {
+    let line = "2599 (tmux: server) S 1303 2599 2599 0 -1 4194560 0 0 0 0 0 0 0 0 0 0 0 0 4242 0"
+    let .Some(st) = proc_stat(line) else { assert false; return }
+    assert st.comm == "tmux: server"
+    assert st.ppid == 1303i64
+    assert st.start_ticks == 4242i64
+
+    let weird = "7000 (a) b (c) S 1303 7000 7000 0 -1 4194560 0 0 0 0 0 0 0 0 0 0 0 0 99 0"
+    let .Some(st2) = proc_stat(weird) else { assert false; return }
+    assert st2.comm == "a) b (c"
+    assert st2.ppid == 1303i64
+    assert st2.start_ticks == 99i64
+}
+
+test "helpers extract riker job tagline and profile" {
+    assert extract_riker_job("/home/x/Developer/dotfiles/.riker/worktrees/12") == .Some("12")
+    assert extract_riker_job("/home/x/Developer/dotfiles") == .None
+    assert extract_tagline("TAGLINE=\"hello world\"\n") == "hello world"
+    assert extract_shell_profile("return {\n    profile = \"outrun\",\n}\n") == .Some("outrun")
+    assert short_path("/home/x/Developer/notes", "/home/x") == "~/Developer/notes"
+}
+
+test "parse spend json merges and sorts" {
+    let raw = r#"{"summary":{"totalCostUSD":4.371,"sessions":6},"byTool":[{"label":"Pi","costUSD":4.371}],"byModel":[{"label":"a/neon","costUSD":2.004},{"label":"b/neon","costUSD":2.367},{"label":"c/tiny","costUSD":0.004}]}"#
+    let .Some(sp) = parse_spend_json(raw) else { assert false; return }
+    assert sp.sessions == 6i64
+    assert sp.tools.len() == 1u64
+    assert sp.models.len() == 1u64
+    assert sp.models[0u64].label == "neon"
+}
+
+test "parse_mac_scan_bytes keeps valid records when another record has invalid utf8" {
+    let raw = std.bytes.Bytes.new()
+    // Record 1: invalid UTF-8 byte 0xc3 without continuation in command
+    raw.push_str("100\u{001f}1\u{001f}60\u{001f}weird\u{001f}cmd-")
+    raw.push_byte(0xc3u8)
+    raw.push_byte(30u8)
+    // Record 2: valid pi process
+    raw.push_str("200\u{001f}100\u{001f}120\u{001f}pi\u{001f}pi --help\u{001e}")
+    let procs = parse_mac_scan_bytes(raw.view_of())
+    assert procs.len() == 2u64
+    assert procs.contains(100i64)
+    let .Some(p2) = procs.lookup(200i64) else { assert false; return }
+    assert p2.comm == "pi" && p2.command == "pi --help"
+}

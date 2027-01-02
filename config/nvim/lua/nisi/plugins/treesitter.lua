@@ -1,7 +1,8 @@
 return {
   {
     "nvim-treesitter/nvim-treesitter",
-    build = ":TSUpdate",
+    -- :TSUpdate is async on main, so headless `Lazy! sync +qa` exits before parsers rebuild
+    build = ":lua require('nvim-treesitter').update(nil, { summary = true }):wait(300000)",
     branch = "main",
     lazy = false,
     dependencies = {

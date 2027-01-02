@@ -1,0 +1,20 @@
+namespace shell_lock
+
+test "parse_watch_ns and parse_u64_default handle valid and invalid inputs" {
+    assert parse_watch_ns("1") == 1_000_000_000i64
+    assert parse_watch_ns("0.1") == 100_000_000i64
+    assert parse_watch_ns("bad") == 1_000_000_000i64
+    assert parse_watch_ns("") == 1_000_000_000i64
+    assert parse_u64_default("6", 20u64) == 6u64
+    assert parse_u64_default("abc", 20u64) == 20u64
+    assert parse_u64_default("", 20u64) == 20u64
+}
+
+test "extract_watcher_mark restricts to XDG_RUNTIME_DIR unlock marks" {
+    let rt = "/run/user/1000"
+    assert extract_watcher_mark("1234 /home/u/.local/bin/shell-lock --watch 5678 /run/user/1000/shell-lock.11.22.unlocked", rt)
+        == .Some("/run/user/1000/shell-lock.11.22.unlocked")
+    assert extract_watcher_mark("1234 shell-lock --watch 5678 /tmp/shell-lock.11.22.unlocked", rt).is_none()
+    assert extract_watcher_mark("1234 shell-lock --watch 5678 /run/user/1000/other", rt).is_none()
+    assert extract_watcher_mark("1234 shell-lock --watch 5678 /run/user/1000/shell-lock.11.22.unlocked", "").is_none()
+}

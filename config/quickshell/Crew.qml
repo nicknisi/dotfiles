@@ -50,10 +50,10 @@ Singleton {
     property var fake: null
     readonly property bool polling: root.live && root.wanted && root.fake === null
 
-    readonly property string scanBin: Quickshell.shellDir + "/../../bin/omniwm-agents"
+    readonly property string scanBin: Quickshell.env("HOME") + "/.local/bin/omniwm-agents"
     // `fleet` itself, or the binary `mise which fleet` named.
     property string fleetBin: "fleet"
-    readonly property string jumpBin: Quickshell.shellDir + "/../../bin/crew-jump"
+    readonly property string jumpBin: Quickshell.env("HOME") + "/.local/bin/crew-jump"
 
     // The feed's last good answers and when they came, epoch seconds.
     property var fleetData: null

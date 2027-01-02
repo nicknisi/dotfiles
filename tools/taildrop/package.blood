@@ -1,0 +1,12 @@
+Package {
+    name: "taildrop"
+    version: "0.1.0"
+    entry: "taildrop.main"
+    ffi: Ffi {
+        symbols: ["td_*"]
+        common: Link {
+            c_sources: ["shim.c"]
+            c_flags: ["-O2"]
+        }
+    }
+}

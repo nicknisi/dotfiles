@@ -1,0 +1,515 @@
+namespace crew_jump
+
+pub const HELP_TEXT: str = "crew-jump: bring a Crew agent to the front (the Quickshell island, PLAN M2).\n\n  crew-jump --pane %2 [--session S] [--window @1]\n        a tmux agent: switch the attached tmux client to the pane's session,\n        window and pane, then focus the terminal window showing that client\n  crew-jump --pid 1234\n        an agent in a terminal outside tmux: focus the window hosting it\n  --dry-run   print the commands instead of running them\n  --json      print the plan as JSON (what would run, and why)\n"
+
+pub struct HyprClient {
+    pub address: str,
+    pub pid: i64,
+    pub title: str,
+}
+
+pub struct TmuxClient {
+    pub tty: str,
+    pub pid: i64,
+    pub session: str,
+    pub activity: i64,
+}
+
+pub struct WindowChoice {
+    pub client: Option<HyprClient>,
+    pub why: str,
+}
+
+pub struct Plan {
+    pub code: u8,
+    pub message: str,
+    pub commands: Vec<Vec<str>>,
+    pub has_pane_meta: bool,
+    pub title: str,
+    pub client_tty: str,
+}
+
+pub struct Opts {
+    pub pane: str,
+    pub session: str,
+    pub window: str,
+    pub pid: i64,
+    pub dry: bool,
+    pub json: bool,
+    pub help: bool,
+}
+
+@derive(Show)
+pub struct ArgError {
+    pub message: str,
+}
+
+pub struct CmdResult {
+    pub code: i32,
+    pub stdout: str,
+}
+
+priv fn is_ascii_ws(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+priv fn split_ws(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let bytes = std.bytes.of_str(s)
+    let len = bytes.len()
+    let i: u64 = 0u64
+    while i < len {
+        while i < len && is_ascii_ws(bytes[i]) { i = i + 1u64 }
+        let start = i
+        while i < len && !is_ascii_ws(bytes[i]) { i = i + 1u64 }
+        if i > start { out.push(s[start..i].clone()) }
+    }
+    out
+}
+
+pub fn is_all_digits(s: str) -> bool {
+    if s.is_empty() { return false }
+    for b in std.bytes.of_str(s) {
+        if b < 48u8 || b > 57u8 { return false }
+    }
+    true
+}
+
+pub fn is_valid_pane(s: str) -> bool {
+    s.len() >= 2u64 && s.starts_with("%") && is_all_digits(s[1u64..s.len()].clone())
+}
+
+pub fn is_valid_address(s: str) -> bool {
+    if s.len() < 3u64 || !s.starts_with("0x") { return false }
+    let bytes = std.bytes.of_str(s)
+    for i in 2u64..bytes.len() {
+        let b = bytes[i]
+        let ok = (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 70u8) || (b >= 97u8 && b <= 102u8)
+        if !ok { return false }
+    }
+    true
+}
+
+priv fn py_repr(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 2u64)
+    out.push_byte(39u8)
+    for b in std.bytes.of_str(s) {
+        if b == 39u8 {
+            out.push_str("\\'")
+        } else if b == 92u8 {
+            out.push_str("\\\\")
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.push_byte(39u8)
+    out.to_str() ?? "''"
+}
+
+pub fn parent_of(proc_root: str, pid: i64) -> i64 needs { std.sys.Fs } {
+    let path = std.path.join(std.path.join(proc_root, "${pid}"), "stat")
+    let text = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => return 0i64
+    }
+    let bytes = std.bytes.of_str(text)
+    let close_pos: Option<u64> = .None
+    for i in 0u64..bytes.len() {
+        if bytes[i] == 41u8 { close_pos = .Some(i) }
+    }
+    let .Some(cp) = close_pos else { return 0i64 }
+    let tail = text[(cp + 1u64)..bytes.len()].clone()
+    let fields = split_ws(tail)
+    if fields.len() < 2u64 { return 0i64 }
+    try { std.num.parse_i64(fields[1u64])? } catch { std.Malformed { .. } | std.Overflow { .. } => 0i64 }
+}
+
+pub fn chain(proc_root: str, start_pid: i64) -> Vec<i64> needs { std.sys.Fs } {
+    let out: Vec<i64> = []
+    let seen: Set<i64> = Set.new()
+    let pid = start_pid
+    while pid > 1i64 && !seen.contains(pid) {
+        let _ = seen.insert(pid)
+        out.push(pid)
+        pid = parent_of(proc_root, pid)
+    }
+    out
+}
+
+pub fn run_cmd(program: str, args: [str]) -> CmdResult needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    std.sys.timeout(mut cmd, 5_000_000_000u64)
+    let out = try {
+        std.sys.Process.run_status(cmd)?
+    } catch {
+        std.sys.IoError { .. } => return CmdResult { code: 127i32, stdout: "" }
+    }
+    let code = match out.status {
+        .Code { code: c } => c.to_i32(),
+        .Signal { number } => 128i32 + number.to_i32(),
+        .Unknown => 1i32,
+    }
+    CmdResult { code, stdout: out.stdout }
+}
+
+pub fn parse_hypr_clients(raw: str) -> Vec<HyprClient> {
+    let out: Vec<HyprClient> = []
+    if raw.is_empty() { return out }
+    let bytes = std.bytes.of_str(raw)
+    let cur = std.json.Cursor.new(bytes.view_of())
+    let kind = try { cur.kind()? } catch { std.json.Bad { .. } => return out }
+    if kind != .Array { return out }
+    loop (c: std.json.Cursor = cur) {
+        let next = try { c.next_elem()? } catch { std.json.Bad { .. } => break }
+        let .Some(item) = next else { break }
+        let address = try { item.str_or("address", "")? } catch { std.json.Bad { .. } => "" }
+        let pid = try { item.i64_or("pid", -1i64)? } catch { std.json.Bad { .. } => -1i64 }
+        let title = try { item.str_or("title", "")? } catch { std.json.Bad { .. } => "" }
+        out.push(HyprClient { address, pid, title })
+        continue(c)
+    }
+    out
+}
+
+pub fn hypr_clients() -> Vec<HyprClient> needs { std.sys.Process } {
+    let r = run_cmd("hyprctl", ["clients", "-j"])
+    if r.code != 0i32 { return [] }
+    parse_hypr_clients(r.stdout)
+}
+
+pub fn choose_window(clients: [HyprClient], pids: [i64], title: str) -> WindowChoice {
+    for pid in pids {
+        let mine: Vec<HyprClient> = []
+        for c in clients {
+            if c.pid == pid { mine.push(c.clone()) }
+        }
+        if mine.is_empty() { continue }
+        if mine.len() == 1u64 {
+            return WindowChoice {
+                client: .Some(mine[0u64].clone()),
+                why: "the only window of pid ${pid}",
+            }
+        }
+        if !title.is_empty() {
+            let same: Vec<HyprClient> = []
+            for c in mine {
+                if c.title == title { same.push(c.clone()) }
+            }
+            if same.len() == 1u64 {
+                return WindowChoice {
+                    client: .Some(same[0u64].clone()),
+                    why: "the one window of pid ${pid} titled ${py_repr(title)}",
+                }
+            }
+            let total_n = mine.len()
+            let same_n = same.len()
+            return WindowChoice {
+                client: .None,
+                why: "pid ${pid} has ${total_n} windows and ${same_n} titled ${py_repr(title)}",
+            }
+        }
+        let total_n = mine.len()
+        return WindowChoice {
+            client: .None,
+            why: "pid ${pid} has ${total_n} windows and no title to tell them apart",
+        }
+    }
+    WindowChoice {
+        client: .None,
+        why: "no window belongs to the process tree",
+    }
+}
+
+pub fn focus_command(client: HyprClient) -> Option<Vec<str>> {
+    if !is_valid_address(client.address) { return .None }
+    let expr = "hl.dsp.focus({ window = \"address:${client.address}\" })"
+    .Some(["hyprctl", "dispatch", expr])
+}
+
+priv fn tmux_lines(args: [str]) -> (i32, Vec<str>) needs { std.sys.Process } {
+    let r = run_cmd("tmux", args)
+    let out: Vec<str> = []
+    for line in r.stdout.lines() {
+        if !line.trim().is_empty() {
+            out.push(line.clone())
+        }
+    }
+    (r.code, out)
+}
+
+pub fn plan_pane(proc_root: str, pane: str, session_fb: str, window_fb: str) -> Plan
+    needs { std.sys.Fs, std.sys.Process }
+{
+    if !is_valid_pane(pane) {
+        return Plan {
+            code: 2u8,
+            message: "not a tmux pane id: ${py_repr(pane)}",
+            commands: [],
+            has_pane_meta: false,
+            title: "",
+            client_tty: "",
+        }
+    }
+    let (code, info) = tmux_lines(["display-message", "-p", "-t", pane.clone(), "#{session_name}\t#{window_id}"])
+    if code != 0i32 || info.is_empty() {
+        return Plan {
+            code: 1u8,
+            message: "tmux pane ${pane} is gone",
+            commands: [],
+            has_pane_meta: false,
+            title: "",
+            client_tty: "",
+        }
+    }
+    let parts = info[0u64].split("\t")
+    let session = if !parts.is_empty() && !parts[0u64].is_empty() { parts[0u64].clone() } else { session_fb.clone() }
+    let window = if parts.len() > 1u64 && !parts[1u64].is_empty() { parts[1u64].clone() } else { window_fb.clone() }
+
+    let (_, rows) = tmux_lines(["list-clients", "-F", "#{client_tty}\t#{client_pid}\t#{client_session}\t#{client_activity}"])
+    let clients: Vec<TmuxClient> = []
+    for row in rows {
+        let f = row.split("\t")
+        if f.len() == 4u64 && is_all_digits(f[1u64]) {
+            let cpid = try { std.num.parse_i64(f[1u64])? } catch { std.Malformed { .. } | std.Overflow { .. } => continue }
+            let act = if is_all_digits(f[3u64]) {
+                try { std.num.parse_i64(f[3u64])? } catch { std.Malformed { .. } | std.Overflow { .. } => 0i64 }
+            } else {
+                0i64
+            }
+            clients.push(TmuxClient { tty: f[0u64].clone(), pid: cpid, session: f[2u64].clone(), activity: act })
+        }
+    }
+    if clients.is_empty() {
+        return Plan {
+            code: 1u8,
+            message: "no tmux client is attached to show ${pane}",
+            commands: [],
+            has_pane_meta: false,
+            title: "",
+            client_tty: "",
+        }
+    }
+
+    let pool: Vec<TmuxClient> = []
+    for c in clients {
+        if c.session == session { pool.push(c.clone()) }
+    }
+    let candidates = if !pool.is_empty() { pool } else { clients }
+    let chosen = candidates[0u64].clone()
+    for i in 1u64..candidates.len() {
+        if candidates[i].activity > chosen.activity {
+            chosen = candidates[i].clone()
+        }
+    }
+
+    let title = ""
+    let (_, on) = tmux_lines(["show-options", "-gv", "set-titles"])
+    if !on.is_empty() && on[0u64].trim() == "on" {
+        let (_, t) = tmux_lines(["display-message", "-p", "-c", chosen.tty.clone(), "#{T:set-titles-string}"])
+        if !t.is_empty() { title = t[0u64].clone() }
+    }
+
+    let commands: Vec<Vec<str>> = []
+    commands.push(["tmux", "switch-client", "-c", chosen.tty.clone(), "-t", session])
+    if !window.is_empty() {
+        commands.push(["tmux", "select-window", "-t", window])
+    }
+    commands.push(["tmux", "select-pane", "-t", pane.clone()])
+
+    let hc = hypr_clients()
+    let pids = chain(proc_root, chosen.pid)
+    let choice = choose_window(hc.view_of(), pids.view_of(), title)
+    let focused_addr: Option<str> = .None
+    if choice.client is .Some(win) {
+        if focus_command(win.clone()) is .Some(fc) {
+            commands.push(move fc)
+            focused_addr = .Some(win.address.clone())
+        }
+    }
+    let suffix = match focused_addr {
+        .Some(addr) => "window ${addr} focused (${choice.why})",
+        .None => "window not focused: ${choice.why}",
+    }
+    Plan {
+        code: 0u8,
+        message: "tmux ${pane} selected on ${chosen.tty}; ${suffix}",
+        commands,
+        has_pane_meta: true,
+        title,
+        client_tty: chosen.tty,
+    }
+}
+
+pub fn plan_pid(proc_root: str, pid: i64) -> Plan needs { std.sys.Fs, std.sys.Process } {
+    let dir = std.path.join(proc_root, "${pid}")
+    let exists = try { std.sys.Fs.exists(dir)? } catch { std.sys.IoError { .. } => false }
+    if !exists {
+        return Plan {
+            code: 1u8,
+            message: "pid ${pid} is gone",
+            commands: [],
+            has_pane_meta: false,
+            title: "",
+            client_tty: "",
+        }
+    }
+    let pids = chain(proc_root, pid)
+    let hc = hypr_clients()
+    let choice = choose_window(hc.view_of(), pids.view_of(), "")
+    if choice.client is .Some(win) {
+        if focus_command(win.clone()) is .Some(fc) {
+            return Plan {
+                code: 0u8,
+                message: "window ${win.address} focused (${choice.why})",
+                commands: [move fc],
+                has_pane_meta: false,
+                title: "",
+                client_tty: "",
+            }
+        }
+    }
+    Plan {
+        code: 3u8,
+        message: "window not focused: ${choice.why}",
+        commands: [],
+        has_pane_meta: false,
+        title: "",
+        client_tty: "",
+    }
+}
+
+pub fn parse_args(args: [str]) -> Opts fails { ArgError } {
+    let pane = ""
+    let session = ""
+    let window = ""
+    let pid_str = ""
+    let dry = false
+    let json = false
+    let i: u64 = 0u64
+    let n = args.len()
+    while i < n {
+        let a = args[i]
+        if (a == "--pane" || a == "--session" || a == "--window" || a == "--pid") && i + 1u64 < n {
+            let v = args[i + 1u64].clone()
+            if a == "--pane" { pane = v }
+            else if a == "--session" { session = v }
+            else if a == "--window" { window = v }
+            else { pid_str = v }
+            i = i + 2u64
+            continue
+        }
+        if a == "--dry-run" {
+            dry = true
+        } else if a == "--json" {
+            json = true
+        } else if a == "-h" || a == "--help" {
+            return Opts { pane: "", session: "", window: "", pid: 0i64, dry: false, json: false, help: true }
+        } else {
+            fail ArgError { message: "unknown argument ${py_repr(a)}" }
+        }
+        i = i + 1u64
+    }
+    let pid: i64 = 0i64
+    if !pid_str.is_empty() {
+        if !is_all_digits(pid_str) {
+            fail ArgError { message: "--pid takes a number" }
+        }
+        pid = try { std.num.parse_i64(pid_str)? } catch { std.Malformed { .. } | std.Overflow { .. } => fail ArgError { message: "--pid takes a number" } }
+    }
+    let has_pane = !pane.is_empty()
+    let has_pid = pid != 0i64
+    if has_pane == has_pid {
+        fail ArgError { message: "give --pane or --pid" }
+    }
+    Opts { pane, session, window, pid, dry, json, help: false }
+}
+
+pub fn encode_plan_json(plan: Plan) -> str {
+    let out = std.bytes.Bytes.with_capacity(256u64)
+    out.push_str("{\"code\":")
+    out.push_u64(plan.code.to_u64())
+    out.push_str(",\"message\":")
+    std.json.push_str(mut out, plan.message)
+    out.push_str(",\"commands\":[")
+    for i in 0u64..plan.commands.len() {
+        if i > 0u64 { out.push_byte(44u8) }
+        out.push_byte(91u8)
+        let cmd = plan.commands[i]
+        for j in 0u64..cmd.len() {
+            if j > 0u64 { out.push_byte(44u8) }
+            std.json.push_str(mut out, cmd[j])
+        }
+        out.push_byte(93u8)
+    }
+    out.push_byte(93u8)
+    if plan.has_pane_meta {
+        out.push_str(",\"title\":")
+        std.json.push_str(mut out, plan.title)
+        out.push_str(",\"client\":")
+        std.json.push_str(mut out, plan.client_tty)
+    }
+    out.push_byte(125u8)
+    out.to_str() ?? "{}"
+}
+
+priv fn println_out(s: str) needs { std.sys.Stdio } {
+    let line = "${s}\n"
+    let _ = try { std.sys.Stdio.write_out(std.bytes.of_str(line).view_of())? } catch { std.sys.IoError { .. } => () }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let opts = try {
+            parse_args(args.view_of())?
+        } catch {
+            ArgError { message } => {
+                std.sys.Stdio.eprintln("crew-jump: ${message}")
+                return 2u8
+            }
+        }
+        if opts.help {
+            println_out(HELP_TEXT.trim())
+            return 0u8
+        }
+        let proc_root = std.sys.Env.var("CREW_JUMP_PROC") ?? "/proc"
+        let plan = if !opts.pane.is_empty() {
+            plan_pane(proc_root, opts.pane, opts.session, opts.window)
+        } else {
+            plan_pid(proc_root, opts.pid)
+        }
+        if opts.json {
+            println_out(encode_plan_json(plan))
+        }
+        if opts.dry || plan.code != 0u8 {
+            if !opts.json {
+                for cmd in plan.commands {
+                    println_out(std.text.join(cmd, " "))
+                }
+                if plan.code != 0u8 {
+                    std.sys.Stdio.eprintln(plan.message)
+                } else {
+                    println_out(plan.message)
+                }
+            }
+            return plan.code
+        }
+        for cmd in plan.commands {
+            if cmd.is_empty() { continue }
+            let rest: Vec<str> = []
+            for i in 1u64..cmd.len() { rest.push(cmd[i].clone()) }
+            let r = run_cmd(cmd[0u64], rest.view_of())
+            if r.code != 0i32 && cmd[0u64] == "tmux" {
+                let joined = std.text.join(cmd, " ")
+                std.sys.Stdio.eprintln("crew-jump: ${joined} failed (${r.code})")
+                return 1u8
+            }
+        }
+        if !opts.json {
+            println_out(plan.message)
+        }
+        0u8
+    }
+}

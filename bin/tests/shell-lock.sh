@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# bin/shell-lock against a fake qs and a fake hyprlock on PATH (PLAN M8):
+# Blood `shell-lock` against a fake qs and a fake hyprlock on PATH (PLAN M8):
 # it exits 0 once the lock answers secure, falls back to hyprlock when the
 # lock never does (stopping it first) or dies early, and starts nothing when a
 # lock already answers. Two runs at once start one lock and no fallback. Its
 # watcher relaunches a lock that died locked, leaves one that marked its
 # unlock, and gives up to hyprlock after 3 relaunches. No real Quickshell,
 # compositor or lock is involved.
-#
-# The "hyprlock already running" branch (pgrep -u <uid> -x hyprlock) is not exercised:
-# a process named hyprlock on the live machine would make hypridle skip a lock
-# while it runs. .shell-rebuild/specs/shots/M8/lock-test.sh covers the real
-# thing inside a sandbox Hyprland.
 set -euo pipefail
 
-ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+BIN="${SHELL_LOCK_BIN:-$HOME/.local/bin/shell-lock}"
+[ -x "$BIN" ] || { echo "SHELL_LOCK_TEST_FAIL: missing binary $BIN" >&2; exit 1; }
+
+ALLOW_NON_LINUX=""
+if [ "$(uname -s)" != Linux ]; then
+  ALLOW_NON_LINUX="SHELL_LOCK_ALLOW_NON_LINUX=1"
+fi
+
 TMP=$(mktemp -d)
 # Watchers first (killing a lock under a watcher relaunches it), then locks.
 stop_all() {
@@ -30,11 +32,6 @@ mkdir -p "$TMP/bin" "$TMP/state" "$TMP/rt"
 
 cat >"$TMP/bin/qs" <<'EOF'
 #!/usr/bin/env bash
-# Fake qs. `ipc ... call lock secure` counts polls and answers true once the
-# instance runs and FAKE_QS_SECURE_AT polls have passed (or always, with
-# $state/presecure). Anything else is the instance: it records its arguments
-# and SHELL_LOCK_DONE and runs until TERM, or exits at once with
-# FAKE_QS_MODE=die, or when one already runs (qs -n).
 state=$FAKE_QS_STATE
 if [ "${1:-}" = ipc ]; then
   echo "$*" >>"$state/ipc"
@@ -75,6 +72,14 @@ touch "$TMP/lock.qml"
 
 fail() { echo "SHELL_LOCK_TEST_FAIL: $*" >&2; exit 1; }
 
+run_bg_qs() {
+  if command -v setsid >/dev/null 2>&1; then
+    FAKE_QS_STATE="$TMP/state" setsid "$TMP/bin/qs" -n -p "$TMP/lock.qml" --no-color >/dev/null 2>&1 &
+  else
+    FAKE_QS_STATE="$TMP/state" "$TMP/bin/qs" -n -p "$TMP/lock.qml" --no-color >/dev/null 2>&1 &
+  fi
+}
+
 # run NAME [ENV=VAL...]: shell-lock with the fakes, from a clean state.
 run() {
   local name=$1
@@ -84,12 +89,23 @@ run() {
   [ "${PRESECURE:-0}" = 1 ] && touch "$TMP/state/presecure"
   set +e
   env PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" FAKE_QS_STATE="$TMP/state" XDG_RUNTIME_DIR="$TMP/rt" \
-    SHELL_LOCK_QML="$TMP/lock.qml" SHELL_LOCK_WAIT=6 SHELL_LOCK_WATCH=0.1 SHELL_LOCK_LOG="$TMP/watch.log" "$@" \
-    bash "$ROOT/bin/shell-lock" >"$TMP/out" 2>&1
+    SHELL_LOCK_QML="$TMP/lock.qml" SHELL_LOCK_WAIT=6 SHELL_LOCK_WATCH=0.1 SHELL_LOCK_LOG="$TMP/watch.log" \
+    ${ALLOW_NON_LINUX:+$ALLOW_NON_LINUX} "$@" \
+    "$BIN" >"$TMP/out" 2>&1
   code=$?
   set -e
   echo "-- $name: exit $code"
 }
+
+# Non-Linux guard when override is absent.
+if [ "$(uname -s)" != Linux ]; then
+  set +e
+  out=$("$BIN" 2>&1)
+  rc=$?
+  set -e
+  [ "$rc" = 1 ] || fail "non-Linux without override should exit 1 (got $rc)"
+  grep -q "Linux only" <<<"$out" || fail "non-Linux should say Linux only: $out"
+fi
 
 # Locks: the instance answers secure on the third poll.
 run "secure" FAKE_QS_SECURE_AT=3
@@ -103,7 +119,6 @@ case "$done_path" in "$TMP/rt/shell-lock."*.unlocked) ;; *) fail "the lock gets 
 [ ! -e "$done_path" ] || fail "the unlock mark does not exist before an unlock"
 pgrep -f "shell-lock --watch [0-9]+ $done_path" >/dev/null || fail "a watcher stays behind"
 
-# wait_for COND SECONDS: COND (a shell expression) turns true in time.
 wait_for() {
   local n=0
   while [ "$n" -lt $(($2 * 10)) ]; do
@@ -143,15 +158,13 @@ wait_for '[ -f "$TMP/state/hyprlock" ]' 3 || fail "after 3 relaunches the watche
 grep -q "died while locked 3 times" "$TMP/watch.log" || fail "says why: $(cat "$TMP/watch.log")"
 stop_all
 
-# Two runs at once (SUPER+ESCAPE, then a lid close): the second's qs -n
-# exits because the first's lock is still starting. It waits for that lock,
-# starts no fallback, and both exit 0.
+# Two runs at once: second waits for first, no fallback.
 rm -rf "$TMP/state"
 mkdir -p "$TMP/state"
 both() {
   env PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" FAKE_QS_STATE="$TMP/state" XDG_RUNTIME_DIR="$TMP/rt" \
     SHELL_LOCK_QML="$TMP/lock.qml" SHELL_LOCK_WAIT=20 SHELL_LOCK_WATCH=0.1 SHELL_LOCK_LOG="$TMP/watch.log" FAKE_QS_SECURE_AT=10 \
-    bash "$ROOT/bin/shell-lock"
+    ${ALLOW_NON_LINUX:+$ALLOW_NON_LINUX} "$BIN"
 }
 both >"$TMP/out1" 2>&1 &
 first=$!
@@ -166,21 +179,25 @@ echo "-- overlap: exit $code1 and $code2"
 [ "$code1" = 0 ] && [ "$code2" = 0 ] || fail "both runs exit 0 ($code1 $code2): $(cat "$TMP/out1" "$TMP/out2")"
 [ ! -f "$TMP/state/hyprlock" ] || fail "no fallback races the lock: $(cat "$TMP/out2")"
 [ "$(starts)" = 2 ] || fail "the second run tried once and was refused (starts $(starts))"
-[ "$(pgrep -fc "$TMP/bin/qs -n")" = 1 ] || fail "one lock instance"
-[ "$(pgrep -fc "shell-lock --watch [0-9]+ $TMP/")" = 1 ] || fail "one watcher, the first run's"
+pgrep_count() {
+  local n
+  n=$(pgrep -f "$1" 2>/dev/null | wc -l | tr -d ' ')
+  echo "${n:-0}"
+}
+[ "$(pgrep_count "$TMP/bin/qs -n")" = 1 ] || fail "one lock instance"
+[ "$(pgrep_count "shell-lock --watch [0-9]+ $TMP/")" = 1 ] || fail "one watcher, the first run's"
 stop_all
 
-# An instance left over after an unlock (it reports locked false) is no lock
-# in progress: shell-lock's own qs -n is refused, and it falls back at once.
+# Leftover unlocked instance -> fallback immediately.
 rm -rf "$TMP/state"
 mkdir -p "$TMP/state"
 touch "$TMP/state/unlocked"
-FAKE_QS_STATE="$TMP/state" setsid bash "$TMP/bin/qs" -n -p "$TMP/lock.qml" --no-color >/dev/null 2>&1 &
+run_bg_qs
 sleep 0.3
 set +e
 env PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" FAKE_QS_STATE="$TMP/state" XDG_RUNTIME_DIR="$TMP/rt" \
   SHELL_LOCK_QML="$TMP/lock.qml" SHELL_LOCK_WAIT=6 SHELL_LOCK_WATCH=0.1 SHELL_LOCK_LOG="$TMP/watch.log" \
-  bash "$ROOT/bin/shell-lock" >"$TMP/out" 2>&1
+  ${ALLOW_NON_LINUX:+$ALLOW_NON_LINUX} "$BIN" >"$TMP/out" 2>&1
 code=$?
 set -e
 echo "-- leftover unlocked instance: exit $code"
@@ -188,17 +205,16 @@ echo "-- leftover unlocked instance: exit $code"
 grep -q "exited before locking" "$TMP/out" || fail "says why: $(cat "$TMP/out")"
 stop_all
 
-# Another instance runs but never answers IPC and never commits: no exit 0
-# on its say-so. shell-lock waits out the polls, then runs hyprlock itself.
+# Silent pending instance -> waits out polls, falls back.
 rm -rf "$TMP/state"
 mkdir -p "$TMP/state"
 touch "$TMP/state/noipc"
-FAKE_QS_STATE="$TMP/state" setsid bash "$TMP/bin/qs" -n -p "$TMP/lock.qml" --no-color >/dev/null 2>&1 &
+run_bg_qs
 sleep 0.3
 set +e
 env PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" FAKE_QS_STATE="$TMP/state" XDG_RUNTIME_DIR="$TMP/rt" \
   SHELL_LOCK_QML="$TMP/lock.qml" SHELL_LOCK_WAIT=6 SHELL_LOCK_WATCH=0.1 SHELL_LOCK_LOG="$TMP/watch.log" \
-  bash "$ROOT/bin/shell-lock" >"$TMP/out" 2>&1
+  ${ALLOW_NON_LINUX:+$ALLOW_NON_LINUX} "$BIN" >"$TMP/out" 2>&1
 code=$?
 set -e
 echo "-- silent pending instance: exit $code"
@@ -206,8 +222,7 @@ echo "-- silent pending instance: exit $code"
 grep -q "other lock screen did not report a committed lock" "$TMP/out" || fail "says why: $(cat "$TMP/out")"
 stop_all
 
-# A planted unlock mark (a symlink, not lock.qml's file) is no unlock: the
-# watcher still relaunches a lock that died.
+# Planted symlink unlock mark -> watcher still relaunches.
 run "planted mark" FAKE_QS_SECURE_AT=3
 [ "$code" = 0 ] || fail "locks first ($(cat "$TMP/out"))"
 planted=$(cat "$TMP/state/done-path")
@@ -217,38 +232,35 @@ wait_for '[ "$(starts)" = 2 ] && [ -f "$TMP/state/running" ]' 4 || fail "a symli
 rm -f "$planted"
 stop_all
 
-# hypridle's on_unlock_cmd after another locker displaced this lock and
-# unlocked: the instance still answers secure. --unlocked marks it done (no
-# relaunch) and ends it, and the next shell-lock starts a fresh lock instead
-# of trusting the stale answer.
+# Displaced lock -> --unlocked ends it without relaunch, next request locks fresh.
 run "displaced" FAKE_QS_SECURE_AT=1
 [ "$code" = 0 ] || fail "locks first ($(cat "$TMP/out"))"
 displaced=$(cat "$TMP/state/done-path")
 wait_for 'pgrep -f "shell-lock --watch [0-9]+ $displaced" >/dev/null' 3 || fail "a watcher stays behind"
 lockenv() {
   env PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" FAKE_QS_STATE="$TMP/state" XDG_RUNTIME_DIR="$TMP/rt" \
-    SHELL_LOCK_QML="$TMP/lock.qml" SHELL_LOCK_WAIT=6 SHELL_LOCK_WATCH=0.1 SHELL_LOCK_LOG="$TMP/watch.log" FAKE_QS_SECURE_AT=1 "$@"
+    SHELL_LOCK_QML="$TMP/lock.qml" SHELL_LOCK_WAIT=6 SHELL_LOCK_WATCH=0.1 SHELL_LOCK_LOG="$TMP/watch.log" FAKE_QS_SECURE_AT=1 \
+    ${ALLOW_NON_LINUX:+$ALLOW_NON_LINUX} "$@"
 }
-lockenv bash "$ROOT/bin/shell-lock" --unlocked || fail "--unlocked exits 0"
+lockenv "$BIN" --unlocked || fail "--unlocked exits 0"
 wait_for '[ ! -f "$TMP/state/running" ]' 3 || fail "--unlocked ends the displaced lock instance"
 wait_for '! pgrep -f "shell-lock --watch [0-9]+ $TMP/" >/dev/null' 3 || fail "its watcher ends"
-sleep 1.5 # time for a relaunch to show: the watcher's poll, its 0.5 s grace, a start
+sleep 1.5
 [ "$(starts)" = 1 ] || fail "no relaunch after --unlocked (starts $(starts))"
 [ ! -f "$TMP/state/running" ] || fail "no lock instance after --unlocked"
 [ ! -f "$TMP/state/hyprlock" ] || fail "no fallback after --unlocked"
-lockenv bash "$ROOT/bin/shell-lock" >"$TMP/out" 2>&1 || fail "the next lock request locks ($(cat "$TMP/out"))"
+lockenv "$BIN" >"$TMP/out" 2>&1 || fail "the next lock request locks ($(cat "$TMP/out"))"
 [ "$(starts)" = 2 ] || fail "the next request starts a new lock, not a no-op (starts $(starts))"
 stop_all
-# With nothing running, --unlocked is a quiet no-op.
-lockenv bash "$ROOT/bin/shell-lock" --unlocked || fail "--unlocked with no lock exits 0"
+lockenv "$BIN" --unlocked || fail "--unlocked with no lock exits 0"
 
-# No usable XDG_RUNTIME_DIR: no mark in a shared dir, straight to hyprlock.
+# No usable XDG_RUNTIME_DIR -> straight to hyprlock.
 run "no runtime dir" XDG_RUNTIME_DIR=
 [ -f "$TMP/state/hyprlock" ] || fail "falls back without XDG_RUNTIME_DIR"
 [ ! -f "$TMP/state/args" ] || fail "starts no lock without a private runtime dir"
 grep -q "XDG_RUNTIME_DIR is not a directory" "$TMP/out" || fail "says why: $(cat "$TMP/out")"
 
-# Never secure: the lock is stopped (TERM) and hyprlock takes over.
+# Never secure -> TERM then hyprlock.
 run "never secure"
 [ "$code" = 0 ] || fail "the fallback's exit status ($code)"
 [ -f "$TMP/state/hyprlock" ] || fail "falls back to hyprlock when the lock is never secure"
@@ -258,39 +270,34 @@ grep -q "did not report a committed lock" "$TMP/out" || fail "says why it fell b
 pgrep -f "shell-lock --watch [0-9]+ $TMP/" >/dev/null && fail "no watcher for a lock that never locked"
 stop_all
 
-# The instance dies at once: fall back without waiting out the polls.
+# Dies at once -> falls back without waiting out polls.
 run "dies" FAKE_QS_MODE=die
 [ -f "$TMP/state/hyprlock" ] || fail "falls back when the lock exits"
 grep -q "exited before locking" "$TMP/out" || fail "says the lock exited"
 
-# Already locked by the Quickshell lock: nothing new starts.
+# Already secure -> nothing starts.
 PRESECURE=1 run "already secure"
 PRESECURE=0
 [ "$code" = 0 ] || fail "already locked exits 0"
 [ ! -f "$TMP/state/args" ] || fail "starts no second lock"
 [ ! -f "$TMP/state/hyprlock" ] || fail "no fallback when already locked"
 
-# No lock config: straight to hyprlock.
+# No lock config -> straight to hyprlock.
 run "no config" SHELL_LOCK_QML="$TMP/missing.qml"
 [ -f "$TMP/state/hyprlock" ] || fail "falls back with no lock.qml"
 [ ! -f "$TMP/state/args" ] || fail "starts no qs without a config"
 
-# A custom fallback command with arguments.
+# Custom fallback with args.
 run "fallback args" SHELL_LOCK_FALLBACK="hyprlock --immediate"
 grep -q "hyprlock --immediate" "$TMP/state/hyprlock" || fail "runs SHELL_LOCK_FALLBACK with its arguments"
 
 # Usage.
-bash "$ROOT/bin/shell-lock" --help | grep -q "clear_crashed_lockscreen" || fail "--help documents TTY recovery"
-bash "$ROOT/bin/shell-lock" --help | grep -q "Testing real PAM" || fail "--help has the real-PAM steps"
+"$BIN" --help | grep -q "clear_crashed_lockscreen" || fail "--help documents TTY recovery"
+"$BIN" --help | grep -q "Testing real PAM" || fail "--help has the real-PAM steps"
 set +e
-bash "$ROOT/bin/shell-lock" --bogus >/dev/null 2>&1
+"$BIN" --bogus >/dev/null 2>&1
 code=$?
 set -e
 [ "$code" = 2 ] || fail "unknown argument exits 2"
-
-# Portable shell: no GNU timeout, no bashisms that macOS bash 3.2 rejects.
-if grep -nE '\btimeout\b|\[\[|declare -A|readarray|mapfile' "$ROOT/bin/shell-lock" | grep -v '^\s*[0-9]*:\s*#'; then
-  fail "shell-lock must stay plain bash with BSD tools"
-fi
 
 echo SHELL_LOCK_TEST_PASS

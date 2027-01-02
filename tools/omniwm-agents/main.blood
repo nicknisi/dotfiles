@@ -1,0 +1,1362 @@
+namespace omniwm_agents
+
+pub const DEFAULT_CTL: str = "/Applications/OmniWM.app/Contents/MacOS/omniwmctl"
+pub const INTERVAL_SECS: i64 = 15i64
+pub const SPEND_TTL_SECS: i64 = 600i64
+pub const RIKER_TTL_SECS: i64 = 120i64
+pub const CLAUDE_USAGE_TTL_SECS: i64 = 1800i64
+
+pub extern service OaSys {
+    fn is_linux() -> i32 = "oa_is_linux"
+    fn clk_tck() -> i64 = "oa_clk_tck"
+    fn touch(@ptr path: [u8], len: i32) -> i32 = "oa_touch"
+    fn setenv_path(@ptr val: [u8], len: i32) -> i32 = "oa_setenv_path"
+    fn mac_proc_scan() -> u64 = "oa_mac_proc_scan"
+    fn mac_proc_cwd(pid: i32, @ptr mut dst: [u8], cap: i32) -> i32 = "oa_mac_proc_cwd"
+    fn buf_len(h: u64) -> i64 = "oa_buf_len"
+    fn buf_copy(h: u64, @ptr mut dst: [u8], cap: i64) -> i64 = "oa_buf_copy"
+    fn buf_free(h: u64) -> () = "oa_buf_free"
+}
+
+pub struct ProcInfo {
+    pub pid: i64,
+    pub ppid: i64,
+    pub etime: str,
+    pub comm: str,
+    pub command: str,
+}
+
+pub struct TmuxPane {
+    pub pane: str,
+    pub session: str,
+    pub window_id: str,
+    pub path: str,
+}
+
+pub struct FleetInfo {
+    pub pane: str,
+    pub label: str,
+    pub window: str,
+    pub project: str,
+    pub status: str,
+    pub needs_attention: bool,
+    pub session: str,
+    pub window_id: str,
+}
+
+pub struct SpendRow {
+    pub label: str,
+    pub cost: f64,
+    pub order: u64,
+}
+
+pub struct SpendSummary {
+    pub today: f64,
+    pub sessions: i64,
+    pub tools: Vec<SpendRow>,
+    pub models: Vec<SpendRow>,
+}
+
+pub struct ClaudeUsage {
+    pub used: i64,
+    pub resets: Option<i64>,
+}
+
+pub struct AgentEntry {
+    pub kind: str,
+    pub host: str,
+    pub age: str,
+    pub state: str,
+    pub label: str,
+    pub where_path: str,
+    pub has_attention: bool,
+    pub attention: bool,
+    pub pid: i64,
+    pub pane: str,
+    pub session: str,
+    pub window_id: str,
+}
+
+pub struct Snapshot {
+    pub t: i64,
+    pub total: u64,
+    pub subagents: u64,
+    pub attention: u64,
+    pub hosts: Map<str, u64>,
+    pub agents: Vec<AgentEntry>,
+    pub spend: Option<SpendSummary>,
+    pub claude5h: Option<ClaudeUsage>,
+}
+
+pub struct RikerCache {
+    pub at: i64,
+    pub jobs: Map<str, str>,
+}
+
+pub struct ThemeInfo {
+    pub name: str,
+    pub tagline: str,
+}
+
+pub struct Config {
+    pub home: str,
+    pub ctl: str,
+    pub proc_root: str,
+    pub is_linux: bool,
+    pub use_ps_mode: bool,
+    pub hz_override: Option<i64>,
+    pub skip_spend_refresh: bool,
+}
+
+pub fn basename_of(path: str) -> str {
+    if path.is_empty() { return "" }
+    let bytes = std.bytes.of_str(path)
+    let len = bytes.len()
+    let last_slash: Option<u64> = .None
+    for i in 0u64..len {
+        if bytes[i] == 47u8 {
+            last_slash = .Some(i)
+        }
+    }
+    match last_slash {
+        .Some(pos) => path[(pos + 1u64)..len].clone(),
+        .None => path.clone(),
+    }
+}
+
+pub fn is_all_digits(s: str) -> bool {
+    if s.is_empty() { return false }
+    let bytes = std.bytes.of_str(s)
+    for b in bytes {
+        if b < 48u8 || b > 57u8 { return false }
+    }
+    true
+}
+
+pub fn is_version_comm(s: str) -> bool {
+    // Matches ^\d+\.\d+\.\d+$
+    let parts = s.split(".")
+    if parts.len() != 3u64 { return false }
+    is_all_digits(parts[0u64]) && is_all_digits(parts[1u64]) && is_all_digits(parts[2u64])
+}
+
+pub fn kind_of(comm: str) -> Option<str> {
+    if comm == "pi" || comm == "claude" || comm == "codex" || comm == "opencode" {
+        return .Some(comm.clone())
+    }
+    if is_version_comm(comm) {
+        return .Some("claude")
+    }
+    .None
+}
+
+pub fn pad2(n: i64) -> str {
+    let v = if n < 0i64 { 0i64 } else { n }
+    if v < 10i64 {
+        "0${v}"
+    } else {
+        "${v}"
+    }
+}
+
+pub fn etime_of(secs_in: i64) -> str {
+    let secs = if secs_in < 0i64 { 0i64 } else { secs_in }
+    let days = secs / 86400i64
+    let rem1 = secs % 86400i64
+    let hours = rem1 / 3600i64
+    let rem2 = rem1 % 3600i64
+    let mins = rem2 / 60i64
+    let s = rem2 % 60i64
+    let clock = if days > 0i64 || hours > 0i64 {
+        "${pad2(hours)}:${pad2(mins)}:${pad2(s)}"
+    } else {
+        "${pad2(mins)}:${pad2(s)}"
+    }
+    if days > 0i64 {
+        "${days}-${clock}"
+    } else {
+        clock
+    }
+}
+
+pub fn age(etime: str) -> str {
+    let days: i64 = 0i64
+    let rest = etime.clone()
+    if (try { Option.Some(etime.find("-")?) } catch { _ => .None }) is .Some(dash) {
+        days = (try { std.num.parse_i64(etime[0u64..dash].clone())? } catch { _ => 0i64 })
+        rest = etime[(dash + 1u64)..etime.len()].clone()
+    }
+    let parts = rest.split(":")
+    let secs: i64 = days * 86400i64
+    let mult: i64 = 1i64
+    let n = parts.len()
+    for idx in 0u64..n {
+        let p = parts[n - 1u64 - idx].trim()
+        let v = (try { std.num.parse_i64(p)? } catch { _ => 0i64 })
+        secs = secs + v * mult
+        mult = mult * 60i64
+    }
+    if secs >= 86400i64 {
+        let d = secs / 86400i64
+        return "${d}d"
+    }
+    if secs >= 3600i64 {
+        let h = secs / 3600i64
+        return "${h}h"
+    }
+    if secs >= 60i64 {
+        let m = secs / 60i64
+        return "${m}m"
+    }
+    "${secs}s"
+}
+
+pub struct ProcStatParsed {
+    pub comm: str,
+    pub ppid: i64,
+    pub start_ticks: i64,
+}
+
+pub fn proc_stat(text: str) -> Option<ProcStatParsed> {
+    let bytes = std.bytes.of_str(text)
+    let len = bytes.len()
+    let open_pos: Option<u64> = .None
+    let close_pos: Option<u64> = .None
+    for i in 0u64..len {
+        let b = bytes[i]
+        if b == 40u8 && open_pos.is_none() {
+            open_pos = .Some(i)
+        }
+        if b == 41u8 {
+            close_pos = .Some(i)
+        }
+    }
+    let .Some(op) = open_pos else { return .None }
+    let .Some(cp) = close_pos else { return .None }
+    if cp <= op { return .None }
+    let comm = text[(op + 1u64)..cp].clone()
+    let tail = text[(cp + 1u64)..len].clone()
+    let fields = split_ws(tail)
+    if fields.len() <= 19u64 { return .None }
+    let ppid = (try { std.num.parse_i64(fields[1u64])? } catch { _ => return .None })
+    let start_ticks = (try { std.num.parse_i64(fields[19u64])? } catch { _ => return .None })
+    .Some(ProcStatParsed { comm, ppid, start_ticks })
+}
+
+pub fn split_ws(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let bytes = std.bytes.of_str(s)
+    let len = bytes.len()
+    let i: u64 = 0u64
+    while i < len {
+        while i < len && is_ascii_ws(bytes[i]) {
+            i = i + 1u64
+        }
+        let start = i
+        while i < len && !is_ascii_ws(bytes[i]) {
+            i = i + 1u64
+        }
+        if i > start {
+            out.push(s[start..i].clone())
+        }
+    }
+    out
+}
+
+priv fn is_ascii_ws(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+priv fn ascii_lower(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let bytes = std.bytes.of_str(s)
+    for b in bytes {
+        if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    try { out.to_str()? } catch { _ => s.clone() }
+}
+
+pub fn truncate_chars(s: str, max_chars: u64) -> str {
+    let count: u64 = 0u64
+    let byte_pos: u64 = 0u64
+    let len = s.len()
+    while byte_pos < len && count < max_chars {
+        let dec = std.text.decode_char(s, byte_pos)
+        let step = if dec.len > 0u64 { dec.len } else { 1u64 }
+        byte_pos = byte_pos + step
+        count = count + 1u64
+    }
+    if byte_pos >= len {
+        s.clone()
+    } else {
+        s[0u64..byte_pos].clone()
+    }
+}
+
+pub fn short_path(path: str, home: str) -> str {
+    if path.is_empty() { return "" }
+    if !home.is_empty() && path.starts_with(home) {
+        let rest = path[home.len()..path.len()].clone()
+        return "~${rest}"
+    }
+    path.clone()
+}
+
+pub fn extract_riker_job(path: str) -> Option<str> {
+    let needle = "/.riker/worktrees/"
+    let pos = (try { path.find(needle)? } catch { _ => return .None })
+    let start = pos + needle.len()
+    let bytes = std.bytes.of_str(path)
+    let len = bytes.len()
+    let end = start
+    while end < len && bytes[end] >= 48u8 && bytes[end] <= 57u8 {
+        end = end + 1u64
+    }
+    if end == start { return .None }
+    .Some(path[start..end].clone())
+}
+
+pub fn extract_tagline(conf: str) -> str {
+    let needle = "TAGLINE=\""
+    let pos = (try { conf.find(needle)? } catch { _ => return "" })
+    let start = pos + needle.len()
+    let rest = conf[start..conf.len()].clone()
+    let end = (try { rest.find("\"")? } catch { _ => return "" })
+    rest[0u64..end].clone()
+}
+
+pub fn extract_shell_profile(luau: str) -> Option<str> {
+    for line in luau.lines() {
+        let trimmed = line.trim()
+        let prefix = "profile = \""
+        if trimmed.starts_with(prefix) {
+            let rest = trimmed[prefix.len()..trimmed.len()].clone()
+            if (try { Option.Some(rest.find("\"")?) } catch { _ => .None }) is .Some(end) {
+                if end > 0u64 {
+                    return .Some(rest[0u64..end].clone())
+                }
+            }
+        }
+    }
+    .None
+}
+
+pub fn terminal_name(comm: str, is_linux: bool) -> Option<str> {
+    if comm == "ghostty" { return .Some("ghostty") }
+    if comm == "wezterm-gui" { return .Some("wezterm") }
+    if comm == "Terminal" { return .Some("terminal") }
+    if comm == "iTerm2" { return .Some("iterm") }
+    if comm == "Code" { return .Some("vscode") }
+    if comm == "Cursor" { return .Some("cursor") }
+    if comm == "zed" || comm == "Zed" { return .Some("zed") }
+    if is_linux {
+        if comm == "foot" { return .Some("foot") }
+        if comm == "kitty" { return .Some("kitty") }
+        if comm == "alacritty" { return .Some("alacritty") }
+        if comm == "konsole" { return .Some("konsole") }
+    }
+    .None
+}
+
+pub fn ancestors(pid: i64, procs: Map<i64, ProcInfo>) -> Vec<i64> {
+    let out: Vec<i64> = []
+    let seen: Set<i64> = Set.new()
+    let cur = match procs.get_view(pid) {
+        .Some(p) => p.ppid,
+        .None => return out,
+    }
+    while cur > 1i64 && procs.contains(cur) && !seen.contains(cur) {
+        let _ = seen.insert(cur)
+        out.push(cur)
+        cur = match procs.get_view(cur) {
+            .Some(p) => p.ppid,
+            .None => 0i64,
+        }
+    }
+    out
+}
+
+pub fn host_of(pid: i64, procs: Map<i64, ProcInfo>, is_linux: bool) -> str {
+    let ancs = ancestors(pid, procs)
+    for anc in ancs {
+        if procs.get_view(anc) is .Some(p) {
+            if p.comm == "tmux" || (is_linux && p.comm.starts_with("tmux")) {
+                return "tmux"
+            }
+            if p.comm == "rex" || p.command.contains("Rex Server") {
+                return "rex"
+            }
+            if p.command.contains("riker-terminal") || p.command.contains("/riker.ts") {
+                return "riker"
+            }
+            if p.comm == "OmniWM" {
+                return "quake"
+            }
+            if terminal_name(p.comm, is_linux) is .Some(t) {
+                return t
+            }
+        }
+    }
+    "other"
+}
+
+priv fn decode_cmdline_lossy(raw: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(raw.len())
+    for b in raw {
+        if b == 0u8 {
+            out.push_byte(32u8)
+        } else if b < 128u8 {
+            out.push_byte(b)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    let s = try {
+        out.to_str()?
+    } catch {
+        _ => {
+            // Fallback ASCII-safe sanitization for invalid UTF-8 in /proc/<pid>/cmdline.
+            let clean = std.bytes.Bytes.with_capacity(raw.len())
+            for b in raw {
+                if b == 0u8 {
+                    clean.push_byte(32u8)
+                } else if b >= 32u8 && b < 127u8 {
+                    clean.push_byte(b)
+                } else {
+                    clean.push_str("\u{FFFD}")
+                }
+            }
+            try { clean.to_str()? } catch { _ => "" }
+        }
+    }
+    s.trim()
+}
+
+pub fn proc_processes(root: str, hz_in: i64) -> Map<i64, ProcInfo> needs { std.sys.Fs } {
+    let procs: Map<i64, ProcInfo> = Map.new()
+    let hz = if hz_in > 0i64 { hz_in } else { 100i64 }
+    let uptime: f64 = 0.0
+    if (try { Option.Some(std.sys.Fs.read_text(std.path.join(root, "uptime"))?) } catch { _ => .None }) is .Some(ut) {
+        let parts = split_ws(ut)
+        if !parts.is_empty() {
+            uptime = (try { std.num.parse_f64(parts[0u64])? } catch { _ => 0.0 })
+        }
+    }
+    let entries = try { std.sys.Fs.list(root)? } catch { _ => return procs }
+    for entry in entries {
+        if !is_all_digits(entry.name) { continue }
+        let pid = (try { std.num.parse_i64(entry.name)? } catch { _ => continue })
+        let dir = std.path.join(root, entry.name)
+        let stat_text = try { std.sys.Fs.read_text(std.path.join(dir, "stat"))? } catch { _ => continue }
+        let .Some(st) = proc_stat(stat_text) else { continue }
+        let cmd_raw = try { std.sys.Fs.read(std.path.join(dir, "cmdline"))? } catch { _ => continue }
+        let command = decode_cmdline_lossy(cmd_raw.view_of())
+        let alive_f = uptime - (st.start_ticks.to_f64() / hz.to_f64())
+        let alive = if alive_f <= 0.0 { 0i64 } else { alive_f.to_i64() }
+        procs.insert(pid, ProcInfo {
+            pid,
+            ppid: st.ppid,
+            etime: etime_of(alive),
+            comm: basename_of(st.comm),
+            command,
+        })
+    }
+    procs
+}
+
+priv fn decode_utf8_lossy(raw: [u8]) -> str {
+    try {
+        std.text.from_utf8_slice(raw)?
+    } catch {
+        std.Malformed { .. } => {
+            let clean = std.bytes.Bytes.with_capacity(raw.len())
+            for b in raw {
+                if b >= 32u8 && b < 127u8 {
+                    clean.push_byte(b)
+                } else {
+                    clean.push_str("\u{FFFD}")
+                }
+            }
+            clean.to_str() ?? ""
+        }
+    }
+}
+
+pub fn parse_mac_scan_bytes(raw: [u8]) -> Map<i64, ProcInfo> {
+    let procs: Map<i64, ProcInfo> = Map.new()
+    let len = raw.len()
+    let rec_start: u64 = 0u64
+    for i in 0u64..len {
+        if raw[i] != 30u8 { continue }
+        if i > rec_start {
+            // Split this record on 0x1f into up to 5 raw slices before UTF-8 decoding.
+            let seps: Vec<u64> = []
+            for j in rec_start..i {
+                if raw[j] == 31u8 && seps.len() < 4u64 {
+                    seps.push(j)
+                }
+            }
+            if seps.len() == 4u64 {
+                let pid_s = decode_utf8_lossy(raw[rec_start..seps[0u64]])
+                let ppid_s = decode_utf8_lossy(raw[(seps[0u64] + 1u64)..seps[1u64]])
+                let alive_s = decode_utf8_lossy(raw[(seps[1u64] + 1u64)..seps[2u64]])
+                let comm = decode_utf8_lossy(raw[(seps[2u64] + 1u64)..seps[3u64]])
+                let command = decode_utf8_lossy(raw[(seps[3u64] + 1u64)..i])
+                let pid_opt: Option<i64> = try { Option.Some(std.num.parse_i64(pid_s)?) } catch { std.Malformed { .. } | std.Overflow { .. } => .None }
+                let ppid_opt: Option<i64> = try { Option.Some(std.num.parse_i64(ppid_s)?) } catch { std.Malformed { .. } | std.Overflow { .. } => .None }
+                if pid_opt is .Some(pid) && ppid_opt is .Some(ppid) {
+                    let alive = try { std.num.parse_i64(alive_s)? } catch { std.Malformed { .. } | std.Overflow { .. } => 0i64 }
+                    procs.insert(pid, ProcInfo {
+                        pid,
+                        ppid,
+                        etime: etime_of(alive),
+                        comm,
+                        command,
+                    })
+                }
+            }
+        }
+        rec_start = i + 1u64
+    }
+    procs
+}
+
+pub fn mac_libproc_processes() -> Map<i64, ProcInfo> needs { OaSys } {
+    let h = OaSys.mac_proc_scan()
+    if h == 0u64 { return Map.new() }
+    defer OaSys.buf_free(h)
+    let len = OaSys.buf_len(h)
+    if len <= 0i64 { return Map.new() }
+    let buf: Vec<u8> = Vec.filled(len.to_u64(), 0u8)
+    let copied = OaSys.buf_copy(h, mut buf.items.slice_mut(0u64, len.to_u64()), len)
+    if copied <= 0i64 { return Map.new() }
+    parse_mac_scan_bytes(buf.view_of()[0u64..copied.to_u64()])
+}
+
+pub fn run_cmd(program: str, args: Vec<str>, timeout_secs: u64) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for a in args {
+        std.sys.arg(mut cmd, a)
+    }
+    std.sys.timeout(mut cmd, timeout_secs * 1_000_000_000u64)
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        out.stdout
+    } catch {
+        _ => ""
+    }
+}
+
+pub fn ps_processes() -> Map<i64, ProcInfo> needs { std.sys.Process } {
+    let commands: Map<i64, str> = Map.new()
+    let out1 = run_cmd("ps", ["-axww", "-o", "pid=,command="], 10u64)
+    for line in out1.lines() {
+        let t = line.trim()
+        if t.is_empty() { continue }
+        match (try { Option.Some(t.find(" ")?) } catch { _ => .None }) {
+            .Some(sp) => {
+                if (try { Option.Some(std.num.parse_i64(t[0u64..sp].clone())?) } catch { _ => .None }) is .Some(pid) {
+                    commands.insert(pid, t[(sp + 1u64)..t.len()].clone())
+                }
+            }
+            .None => {
+                if (try { Option.Some(std.num.parse_i64(t)?) } catch { _ => .None }) is .Some(pid) {
+                    commands.insert(pid, "")
+                }
+            }
+        }
+    }
+    let procs: Map<i64, ProcInfo> = Map.new()
+    let out2 = run_cmd("ps", ["-axww", "-o", "pid=,ppid=,etime=,comm="], 10u64)
+    for line in out2.lines() {
+        let t = line.trim()
+        if t.is_empty() { continue }
+        // Split into 4 fields (comm may contain spaces)
+        let bytes = std.bytes.of_str(t)
+        let len = bytes.len()
+        let parts: Vec<str> = []
+        let i: u64 = 0u64
+        while parts.len() < 3u64 && i < len {
+            while i < len && is_ascii_ws(bytes[i]) { i = i + 1u64 }
+            let start = i
+            while i < len && !is_ascii_ws(bytes[i]) { i = i + 1u64 }
+            if i > start { parts.push(t[start..i].clone()) }
+        }
+        while i < len && is_ascii_ws(bytes[i]) { i = i + 1u64 }
+        if parts.len() == 3u64 && i < len {
+            let comm_raw = t[i..len].clone()
+            let pid = (try { std.num.parse_i64(parts[0u64])? } catch { _ => continue })
+            let ppid = (try { std.num.parse_i64(parts[1u64])? } catch { _ => continue })
+            let etime = parts[2u64].clone()
+            let cmd = commands.lookup(pid) ?? ""
+            procs.insert(pid, ProcInfo {
+                pid,
+                ppid,
+                etime,
+                comm: basename_of(comm_raw),
+                command: cmd,
+            })
+        }
+    }
+    procs
+}
+
+pub fn cwd_of(pid: i64, cfg: Config) -> str needs { std.sys.Fs, std.sys.Process, OaSys } {
+    if cfg.is_linux || !cfg.proc_root.is_empty() {
+        let root = if cfg.proc_root.is_empty() { "/proc" } else { cfg.proc_root }
+        let p = std.path.join(std.path.join(root, "${pid}"), "cwd")
+        return try { std.sys.Fs.read_link(p)? } catch { _ => "" }
+    }
+    if cfg.use_ps_mode {
+        let out = run_cmd("lsof", ["-a", "-p", "${pid}", "-d", "cwd", "-Fn"], 10u64)
+        for line in out.lines() {
+            if line.starts_with("n") {
+                return line[1u64..line.len()].clone()
+            }
+        }
+        return ""
+    }
+    let buf: Vec<u8> = Vec.filled(4096u64, 0u8)
+    let n = OaSys.mac_proc_cwd(pid.to_i32(), mut buf.items.slice_mut(0u64, 4096u64), 4096i32)
+    if n <= 0i32 { return "" }
+    try { std.text.from_utf8_slice(buf.view_of()[0u64..n.to_u64()])? } catch { _ => "" }
+}
+
+pub fn tmux_panes() -> Map<i64, TmuxPane> needs { std.sys.Process } {
+    let panes: Map<i64, TmuxPane> = Map.new()
+    let fmt = "#{pane_pid}\t#{pane_id}\t#{session_name}\t#{window_id}\t#{pane_current_path}"
+    let out = run_cmd("tmux", ["list-panes", "-a", "-F", fmt], 10u64)
+    for line in out.lines() {
+        // Split on at most 4 tabs so a tab in pane_current_path stays intact.
+        let bytes = std.bytes.of_str(line)
+        let len = bytes.len()
+        let tabs: Vec<u64> = []
+        for i in 0u64..len {
+            if bytes[i] == 9u8 && tabs.len() < 4u64 {
+                tabs.push(i)
+            }
+        }
+        if tabs.len() == 4u64 {
+            let pid_s = line[0u64..tabs[0u64]].clone()
+            if is_all_digits(pid_s) {
+                let pid = (try { std.num.parse_i64(pid_s)? } catch { _ => continue })
+                let pane = line[(tabs[0u64] + 1u64)..tabs[1u64]].clone()
+                let session = line[(tabs[1u64] + 1u64)..tabs[2u64]].clone()
+                let window_id = line[(tabs[2u64] + 1u64)..tabs[3u64]].clone()
+                let path = line[(tabs[3u64] + 1u64)..len].clone()
+                panes.insert(pid, TmuxPane { pane, session, window_id, path })
+            }
+        }
+    }
+    panes
+}
+
+pub fn parse_fleet_agents(raw: str) -> Map<str, FleetInfo> {
+    let out: Map<str, FleetInfo> = Map.new()
+    if raw.is_empty() { return out }
+    let bytes = std.bytes.of_str(raw)
+    let cur = std.json.Cursor.new(bytes.view_of())
+    let agents_opt = try { cur.opt_field("agents")? } catch { _ => return out }
+    let .Some(arr) = agents_opt else { return out }
+    loop (c: std.json.Cursor = arr) {
+        let next = try { c.next_elem()? } catch { _ => break }
+        let .Some(item) = next else { break }
+        let pane = try { item.str_or("pane", "")? } catch { _ => "" }
+        if !pane.is_empty() {
+            let label = try { item.str_or("label", "")? } catch { _ => "" }
+            let window = try { item.str_or("window", "")? } catch { _ => "" }
+            let project = try { item.str_or("project", "")? } catch { _ => "" }
+            let status = try { item.str_or("status", "")? } catch { _ => "" }
+            let needs_attention = try { item.bool_or("needsAttention", false)? } catch { _ => false }
+            let session = try { item.str_or("session", "")? } catch { _ => "" }
+            let window_id = try { item.str_or("windowId", "")? } catch { _ => "" }
+            out.insert(pane.clone(), FleetInfo {
+                pane,
+                label,
+                window,
+                project,
+                status,
+                needs_attention,
+                session,
+                window_id,
+            })
+        }
+        continue(c)
+    }
+    out
+}
+
+pub fn parse_riker_jobs(raw: str) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    if raw.is_empty() { return out }
+    let bytes = std.bytes.of_str(raw)
+    let cur = std.json.Cursor.new(bytes.view_of())
+    loop (c: std.json.Cursor = cur) {
+        let next = try { c.next_elem()? } catch { _ => break }
+        let .Some(item) = next else { break }
+        let id_str = match (try { item.opt_field("id")? } catch { _ => .None }) {
+            .Some(id_c) => match (try { id_c.kind()? } catch { _ => std.json.Kind.Null }) {
+                .Number => {
+                    let n = try { id_c.as_i64()? } catch { _ => -1i64 }
+                    if n >= 0i64 { "${n}" } else { "" }
+                }
+                .Str => try { id_c.as_str()? } catch { _ => "" },
+                _ => "",
+            }
+            .None => "",
+        }
+        if !id_str.is_empty() {
+            let goal = try { item.str_or("goal", "")? } catch { _ => "" }
+            out.insert(id_str, goal)
+        }
+        continue(c)
+    }
+    out
+}
+
+pub fn riker_jobs_cached(mut cache: RikerCache, now: i64) -> Map<str, str> needs { std.sys.Process } {
+    if now - cache.at > RIKER_TTL_SECS || cache.at == 0i64 {
+        let raw = run_cmd("riker", ["jobs"], 20u64)
+        let parsed = parse_riker_jobs(raw)
+        if !parsed.is_empty() || raw.trim() == "[]" {
+            cache.jobs = parsed
+        }
+        cache.at = now
+    }
+    cache.jobs.clone()
+}
+
+pub fn is_fresh(path: str, ttl_secs: i64, now_ns: i64) -> bool needs { std.sys.Fs } {
+    match (try { Option.Some(std.sys.Fs.stat(path)?) } catch { _ => .None }) {
+        .Some(st) => (now_ns - st.modified.ns) <= (ttl_secs * 1_000_000_000i64),
+        .None => false,
+    }
+}
+
+priv fn round_2(v: f64) -> f64 {
+    let scaled = if v >= 0.0 { (v * 100.0 + 0.5).to_i64() } else { (v * 100.0 - 0.5).to_i64() }
+    scaled.to_f64() / 100.0
+}
+
+priv fn round_int(v: f64) -> i64 {
+    if v >= 0.0 { (v + 0.5).to_i64() } else { (v - 0.5).to_i64() }
+}
+
+priv fn merge_money_rows(arr: std.json.Cursor) -> Vec<SpendRow> {
+    let totals: Map<str, f64> = Map.new()
+    let orders: Map<str, u64> = Map.new()
+    let seq: u64 = 0u64
+    loop (c: std.json.Cursor = arr) {
+        let next = try { c.next_elem()? } catch { _ => break }
+        let .Some(item) = next else { break }
+        let raw_label = try { item.str_or("label", "")? } catch { _ => "" }
+        if raw_label.is_empty() {
+            continue(c)
+        }
+        let label = basename_of(raw_label)
+        let cost = try { item.f64_or("costUSD", 0.0)? } catch { _ => 0.0 }
+        let prev: f64 = match totals.lookup(label) {
+            .Some(v) => v,
+            .None => {
+                orders.insert(label.clone(), seq)
+                seq = seq + 1u64
+                0.0
+            }
+        }
+        totals.insert(label, prev + cost)
+        continue(c)
+    }
+    let rows: Vec<SpendRow> = []
+    for k in totals.keys_view() {
+        let v: f64 = totals.lookup(k) ?? 0.0
+        if v >= 0.01 {
+            let ord: u64 = orders.lookup(k) ?? 0u64
+            rows.push(SpendRow { label: k.clone(), cost: round_2(v), order: ord })
+        }
+    }
+    rows.sort_by { (a: SpendRow, b: SpendRow) -> std.Ordering =>
+        if a.cost > b.cost {
+            .Less
+        } else if a.cost < b.cost {
+            .Greater
+        } else {
+            a.order.cmp(b.order)
+        }
+    }
+    let top: Vec<SpendRow> = []
+    let limit = if rows.len() < 4u64 { rows.len() } else { 4u64 }
+    for i in 0u64..limit {
+        top.push(rows[i].clone())
+    }
+    top
+}
+
+pub fn parse_spend_json(raw: str) -> Option<SpendSummary> {
+    if raw.is_empty() { return .None }
+    let bytes = std.bytes.of_str(raw)
+    let cur = std.json.Cursor.new(bytes.view_of())
+    let kind = try { cur.kind()? } catch { _ => return .None }
+    if kind != .Object { return .None }
+    let today: f64 = 0.0
+    let sessions: i64 = 0i64
+    if (try { cur.opt_field("summary")? } catch { _ => .None }) is .Some(sum) {
+        today = round_2(try { sum.f64_or("totalCostUSD", 0.0)? } catch { _ => 0.0 })
+        sessions = try { sum.i64_or("sessions", 0i64)? } catch { _ => 0i64 }
+    }
+    let tools: Vec<SpendRow> = match (try { cur.opt_field("byTool")? } catch { _ => .None }) {
+        .Some(arr) => merge_money_rows(arr),
+        .None => [],
+    }
+    let models: Vec<SpendRow> = match (try { cur.opt_field("byModel")? } catch { _ => .None }) {
+        .Some(arr) => merge_money_rows(arr),
+        .None => [],
+    }
+    .Some(SpendSummary { today, sessions, tools, models })
+}
+
+pub fn spend_check(cfg: Config, now_ns: i64) -> Option<SpendSummary>
+    needs { std.sys.Fs, std.sys.Process, OaSys }
+{
+    let cache = std.path.join(cfg.home, ".cache/omniwm-agents")
+    let spend_path = std.path.join(cache, "spend.json")
+    let lock_path = std.path.join(cache, "spend.lock")
+    let failed_path = std.path.join(cache, "spend.failed")
+
+    if !cfg.is_linux {
+        let _ = try { std.sys.Fs.make_dir_all(cache)? } catch { _ => () }
+    }
+    let need_refresh = !is_fresh(spend_path, SPEND_TTL_SECS, now_ns)
+        && !is_fresh(lock_path, 120i64, now_ns)
+        && !(cfg.is_linux && is_fresh(failed_path, SPEND_TTL_SECS, now_ns))
+    if need_refresh && !cfg.skip_spend_refresh {
+        let _ = try { std.sys.Fs.make_dir_all(cache)? } catch { _ => () }
+        let lp_bytes = std.bytes.of_str(lock_path)
+        let _ = OaSys.touch(lp_bytes.view_of(), lp_bytes.len().to_i32())
+        let cmd = std.sys.command("sh")
+        std.sys.arg(mut cmd, "-c")
+        if cfg.is_linux {
+            std.sys.arg(mut cmd, "if sessions report --today --stdout > \"$1.tmp\"; then mv \"$1.tmp\" \"$1\"; rm -f \"$3\"; else rm -f \"$1.tmp\"; touch \"$3\"; fi; rm -f \"$2\"")
+            std.sys.arg(mut cmd, "sh")
+            std.sys.arg(mut cmd, spend_path.clone())
+            std.sys.arg(mut cmd, lock_path.clone())
+            std.sys.arg(mut cmd, failed_path.clone())
+        } else {
+            std.sys.arg(mut cmd, "sessions report --today --stdout > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"; rm -f \"$2\"")
+            std.sys.arg(mut cmd, "sh")
+            std.sys.arg(mut cmd, spend_path.clone())
+            std.sys.arg(mut cmd, lock_path.clone())
+        }
+        let opts = std.sys.SpawnOptions {
+            stdin: .Null,
+            stdout: .Null,
+            stderr: .Null,
+            own_group: true,
+            reset_sigpipe: false,
+            detached: true,
+        }
+        let _ = try {
+            let child = std.sys.spawn_io(cmd, opts)?
+            let res = std.sys.IoChild.detach(move child)
+            match move res {
+                .Ok(_) => ()
+                .Err(std.sys.IoDetachError { child: c, error: _ }) => std.sys.IoChild.abort(move c)
+            }
+        } catch {
+            _ => ()
+        }
+    }
+    let raw = try { std.sys.Fs.read_text(spend_path)? } catch { _ => return .None }
+    parse_spend_json(raw)
+}
+
+pub fn claude_usage(cfg: Config, now_ns: i64) -> Option<ClaudeUsage> needs { std.sys.Fs } {
+    let path = std.path.join(cfg.home, ".cache/claude-usage.json")
+    if !is_fresh(path, CLAUDE_USAGE_TTL_SECS, now_ns) {
+        return .None
+    }
+    let raw = try { std.sys.Fs.read_text(path)? } catch { _ => return .None }
+    let bytes = std.bytes.of_str(raw)
+    let cur = std.json.Cursor.new(bytes.view_of())
+    let five_opt = try { cur.opt_field("five_hour")? } catch { _ => return .None }
+    let .Some(five) = five_opt else { return .None }
+    let used_opt = try { five.opt_f64("used_percentage")? } catch { _ => return .None }
+    let .Some(used_f) = used_opt else { return .None }
+    let resets: Option<i64> = match (try { five.opt_i64("resets_at")? } catch { _ => .None }) {
+        .Some(r) if r != 0i64 => .Some(r),
+        _ => .None,
+    }
+    .Some(ClaudeUsage { used: round_int(used_f), resets })
+}
+
+pub fn collect(cfg: Config, crew: bool, mut riker_cache: RikerCache, now_ns: i64) -> Snapshot
+    needs { std.sys.Fs, std.sys.Process, OaSys }
+{
+    let procs: Map<i64, ProcInfo> = if cfg.is_linux || !cfg.proc_root.is_empty() {
+        let root = if cfg.proc_root.is_empty() { "/proc" } else { cfg.proc_root }
+        let hz = match cfg.hz_override {
+            .Some(v) => v,
+            .None => OaSys.clk_tck(),
+        }
+        proc_processes(root, hz)
+    } else if cfg.use_ps_mode {
+        ps_processes()
+    } else {
+        mac_libproc_processes()
+    }
+
+    let found: Map<i64, str> = Map.new()
+    for pid in procs.keys_view() {
+        if procs.get_view(pid) is .Some(p) {
+            if kind_of(p.comm) is .Some(k) {
+                found.insert(pid, k)
+            }
+        }
+    }
+
+    let top: Vec<i64> = []
+    for pid in found.keys_view() {
+        let is_sub = false
+        let ancs = ancestors(pid, procs)
+        for a in ancs {
+            if found.contains(a) {
+                is_sub = true
+                break
+            }
+        }
+        if !is_sub {
+            top.push(pid)
+        }
+    }
+    top.sort()
+
+    let panes = tmux_panes()
+    let fleet_loaded = false
+    let fleet: Map<str, FleetInfo> = Map.new()
+    let agents: Vec<AgentEntry> = []
+    let now_secs = now_ns / 1_000_000_000i64
+
+    for pid in top {
+        let kind: str = found.lookup(pid) ?? ""
+        let etime: str = match procs.lookup(pid) { .Some(p) => p.etime, .None => "00:00" }
+        let host = host_of(pid, procs, cfg.is_linux)
+        let state = "running"
+        let label = ""
+        let where_path = ""
+        let has_attention = false
+        let attention = false
+        let pane_out = ""
+        let session_out = ""
+        let window_id_out = ""
+
+        if host == "tmux" {
+            let chain: Vec<i64> = [pid]
+            for a in ancestors(pid, procs) { chain.push(a) }
+            let tp_opt: Option<TmuxPane> = .None
+            for p in chain {
+                if panes.lookup(p) is .Some(tp) {
+                    tp_opt = .Some(tp)
+                    break
+                }
+            }
+            let pane_id = match tp_opt {
+                .Some(tp) => tp.pane.clone(),
+                .None => "",
+            }
+            if !fleet_loaded {
+                fleet_loaded = true
+                if !crew {
+                    fleet = parse_fleet_agents(run_cmd("fleet", ["list", "--json"], 10u64))
+                }
+            }
+            let finfo: Option<FleetInfo> = if !pane_id.is_empty() {
+                fleet.lookup(pane_id)
+            } else {
+                .None
+            }
+            match finfo {
+                .Some(fi) => {
+                    label = if !fi.label.is_empty() { fi.label.clone() } else { fi.window.clone() }
+                    where_path = if !fi.project.is_empty() {
+                        fi.project.clone()
+                    } else if cfg.is_linux {
+                        match tp_opt { .Some(tp) => short_path(tp.path, cfg.home), .None => "" }
+                    } else {
+                        ""
+                    }
+                    state = if !fi.status.is_empty() { ascii_lower(fi.status) } else { "running" }
+                    has_attention = true
+                    attention = fi.needs_attention
+                    if cfg.is_linux {
+                        pane_out = pane_id.clone()
+                        session_out = match tp_opt {
+                            .Some(tp) if !tp.session.is_empty() => tp.session.clone(),
+                            _ => fi.session.clone(),
+                        }
+                        window_id_out = match tp_opt {
+                            .Some(tp) if !tp.window_id.is_empty() => tp.window_id.clone(),
+                            _ => fi.window_id.clone(),
+                        }
+                    }
+                }
+                .None => {
+                    where_path = if cfg.is_linux {
+                        match tp_opt { .Some(tp) => short_path(tp.path, cfg.home), .None => "" }
+                    } else {
+                        ""
+                    }
+                    has_attention = true
+                    attention = false
+                    if cfg.is_linux {
+                        pane_out = pane_id.clone()
+                        session_out = match tp_opt { .Some(tp) => tp.session.clone(), .None => "" }
+                        window_id_out = match tp_opt { .Some(tp) => tp.window_id.clone(), .None => "" }
+                    }
+                }
+            }
+        } else {
+            let path = cwd_of(pid, cfg)
+            match extract_riker_job(path) {
+                .Some(job_id) => {
+                    if crew {
+                        label = "#${job_id}"
+                    } else {
+                        let jobs = riker_jobs_cached(mut riker_cache, now_secs)
+                        let goal: str = jobs.lookup(job_id) ?? ""
+                        label = "#${job_id} ${goal}"
+                    }
+                    where_path = short_path(path, cfg.home)
+                }
+                .None => {
+                    label = basename_of(path)
+                    where_path = short_path(path, cfg.home)
+                }
+            }
+        }
+
+        agents.push(AgentEntry {
+            kind,
+            host,
+            age: age(etime),
+            state,
+            label: truncate_chars(label, 70u64),
+            where_path,
+            has_attention,
+            attention,
+            pid,
+            pane: pane_out,
+            session: session_out,
+            window_id: window_id_out,
+        })
+    }
+
+    agents.sort_by { (a: AgentEntry, b: AgentEntry) -> std.Ordering =>
+        let a_att = if a.attention { 0i32 } else { 1i32 }
+        let b_att = if b.attention { 0i32 } else { 1i32 }
+        if a_att != b_att { return a_att.cmp(b_att) }
+        let a_busy = if a.state == "busy" { 0i32 } else { 1i32 }
+        let b_busy = if b.state == "busy" { 0i32 } else { 1i32 }
+        if a_busy != b_busy { return a_busy.cmp(b_busy) }
+        let hc = a.host.cmp(b.host)
+        if hc != .Equal { return hc }
+        a.label.cmp(b.label)
+    }
+
+    let hosts: Map<str, u64> = Map.new()
+    let att_count: u64 = 0u64
+    for a in agents {
+        if a.attention { att_count = att_count + 1u64 }
+        let prev: u64 = hosts.lookup(a.host) ?? 0u64
+        hosts.insert(a.host.clone(), prev + 1u64)
+    }
+
+    let capped: Vec<AgentEntry> = []
+    let limit = if agents.len() < 15u64 { agents.len() } else { 15u64 }
+    for i in 0u64..limit {
+        capped.push(agents[i].clone())
+    }
+
+    Snapshot {
+        t: now_secs,
+        total: agents.len(),
+        subagents: found.len() - top.len(),
+        attention: att_count,
+        hosts,
+        agents: capped,
+        spend: spend_check(cfg, now_ns),
+        claude5h: claude_usage(cfg, now_ns),
+    }
+}
+
+priv fn push_money(mut out: std.bytes.Bytes, v: f64) {
+    let neg = v < 0.0
+    let abs_v = if neg { 0.0 - v } else { v }
+    let cents = (abs_v * 100.0 + 0.5).to_i64()
+    if neg && cents > 0i64 { out.push_byte(45u8) }
+    let dollars = cents / 100i64
+    let frac = cents % 100i64
+    out.push_i64(dollars)
+    out.push_byte(46u8)
+    if frac == 0i64 {
+        out.push_byte(48u8)
+    } else if frac % 10i64 == 0i64 {
+        out.push_i64(frac / 10i64)
+    } else if frac < 10i64 {
+        out.push_byte(48u8)
+        out.push_i64(frac)
+    } else {
+        out.push_i64(frac)
+    }
+}
+
+priv fn push_spend_rows(mut out: std.bytes.Bytes, rows: [SpendRow]) {
+    out.push_byte(91u8)
+    for i in 0u64..rows.len() {
+        if i > 0u64 { out.push_byte(44u8) }
+        out.push_byte(91u8)
+        std.json.push_str(mut out, rows[i].label)
+        out.push_byte(44u8)
+        push_money(mut out, rows[i].cost)
+        out.push_byte(93u8)
+    }
+    out.push_byte(93u8)
+}
+
+pub fn encode_snapshot_json(snap: Snapshot, is_linux: bool, include_nulls: bool, zero_t: bool) -> str {
+    let out = std.bytes.Bytes.with_capacity(1024u64)
+    out.push_str("{\"t\":")
+    out.push_i64(if zero_t { 0i64 } else { snap.t })
+    out.push_str(",\"total\":")
+    out.push_u64(snap.total)
+    out.push_str(",\"subagents\":")
+    out.push_u64(snap.subagents)
+    out.push_str(",\"attention\":")
+    out.push_u64(snap.attention)
+    out.push_str(",\"hosts\":{")
+    let hk = snap.hosts.keys_view()
+    for i in 0u64..hk.len() {
+        if i > 0u64 { out.push_byte(44u8) }
+        std.json.push_str(mut out, hk[i])
+        out.push_byte(58u8)
+        let cnt: u64 = snap.hosts.lookup(hk[i]) ?? 0u64
+        out.push_u64(cnt)
+    }
+    out.push_str("},\"agents\":[")
+    for i in 0u64..snap.agents.len() {
+        if i > 0u64 { out.push_byte(44u8) }
+        let a = snap.agents[i]
+        out.push_str("{\"kind\":")
+        std.json.push_str(mut out, a.kind)
+        out.push_str(",\"host\":")
+        std.json.push_str(mut out, a.host)
+        out.push_str(",\"age\":")
+        std.json.push_str(mut out, a.age)
+        out.push_str(",\"state\":")
+        std.json.push_str(mut out, a.state)
+        out.push_str(",\"label\":")
+        std.json.push_str(mut out, a.label)
+        out.push_str(",\"where\":")
+        std.json.push_str(mut out, a.where_path)
+        if is_linux {
+            out.push_str(",\"pid\":")
+            out.push_i64(a.pid)
+            out.push_str(",\"pane\":")
+            std.json.push_str(mut out, a.pane)
+            out.push_str(",\"session\":")
+            std.json.push_str(mut out, a.session)
+            out.push_str(",\"windowId\":")
+            std.json.push_str(mut out, a.window_id)
+        }
+        if a.has_attention {
+            out.push_str(",\"attention\":")
+            out.push_str(if a.attention { "true" } else { "false" })
+        }
+        out.push_byte(125u8)
+    }
+    out.push_byte(93u8)
+    match snap.spend {
+        .Some(sp) => {
+            out.push_str(",\"spend\":{\"today\":")
+            push_money(mut out, sp.today)
+            out.push_str(",\"sessions\":")
+            out.push_i64(sp.sessions)
+            out.push_str(",\"tools\":")
+            push_spend_rows(mut out, sp.tools.view_of())
+            out.push_str(",\"models\":")
+            push_spend_rows(mut out, sp.models.view_of())
+            out.push_byte(125u8)
+        }
+        .None => {
+            if include_nulls { out.push_str(",\"spend\":null") }
+        }
+    }
+    match snap.claude5h {
+        .Some(cu) => {
+            out.push_str(",\"claude5h\":{\"used\":")
+            out.push_i64(cu.used)
+            if cu.resets is .Some(r) {
+                out.push_str(",\"resets\":")
+                out.push_i64(r)
+            }
+            out.push_byte(125u8)
+        }
+        .None => {
+            if include_nulls { out.push_str(",\"claude5h\":null") }
+        }
+    }
+    out.push_byte(125u8)
+    try { out.to_str()? } catch { _ => "{}" }
+}
+
+pub fn encode_theme_json(info: ThemeInfo) -> str {
+    let out = std.bytes.Bytes.with_capacity(128u64)
+    out.push_str("{\"name\":")
+    std.json.push_str(mut out, info.name)
+    out.push_str(",\"tagline\":")
+    std.json.push_str(mut out, info.tagline)
+    out.push_byte(125u8)
+    try { out.to_str()? } catch { _ => "{}" }
+}
+
+pub fn theme_info(home: str) -> Option<ThemeInfo> needs { std.sys.Fs } {
+    let name_path = std.path.join(home, ".local/state/theme/current/theme.name")
+    let name = (try { std.sys.Fs.read_text(name_path)? } catch { _ => return .None }).trim()
+    if name.is_empty() { return .None }
+    let conf_path = std.path.join(std.path.join(std.path.join(home, "Developer/dotfiles/themes"), name), "theme.conf")
+    let conf = try { std.sys.Fs.read_text(conf_path)? } catch { _ => return .None }
+    .Some(ThemeInfo { name, tagline: extract_tagline(conf) })
+}
+
+priv fn find_omniwm_pid(cfg: Config) -> Option<i64> needs { OaSys, std.sys.Process } {
+    if !cfg.is_linux && !cfg.use_ps_mode {
+        let procs = mac_libproc_processes()
+        for pid in procs.keys_view() {
+            if procs.get_view(pid) is .Some(p) {
+                if p.comm == "OmniWM" { return .Some(pid) }
+            }
+        }
+        return .None
+    }
+    let out = run_cmd("pgrep", ["-x", "OmniWM"], 5u64)
+    let parts = split_ws(out)
+    if parts.is_empty() { return .None }
+    try { Option.Some(std.num.parse_i64(parts[0u64])?) } catch { _ => .None }
+}
+
+priv fn heal_bar_shader(cfg: Config) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let luau_path = std.path.join(cfg.home, ".config/omniwm/shell/shell.luau")
+    let text = try { std.sys.Fs.read_text(luau_path)? } catch { _ => return }
+    let .Some(profile) = extract_shell_profile(text) else { return }
+    if profile == "wayline" { return }
+    let _ = run_cmd(cfg.ctl, ["shell", "profile", "wayline"], 10u64)
+    std.sys.Clock.sleep(std.time.Duration { ns: 1_000_000_000i64 })
+    let _ = run_cmd(cfg.ctl, ["shell", "profile", profile], 10u64)
+    std.sys.Clock.sleep(std.time.Duration { ns: 1_000_000_000i64 })
+}
+
+priv fn build_config() -> Config needs { std.sys.Env, OaSys } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    let ctl = std.sys.Env.var("OMNIWM_CTL") ?? DEFAULT_CTL
+    let proc_root = std.sys.Env.var("OMNIWM_AGENTS_PROC") ?? ""
+    let is_linux = match std.sys.Env.var("OMNIWM_AGENTS_LINUX") {
+        .Some(v) => v == "1" || v == "true",
+        .None => OaSys.is_linux() != 0i32,
+    }
+    let use_ps_mode = match std.sys.Env.var("OMNIWM_AGENTS_PS_MODE") {
+        .Some(v) => v == "1" || v == "true",
+        .None => false,
+    }
+    let hz_override: Option<i64> = match std.sys.Env.var("OMNIWM_AGENTS_HZ") {
+        .Some(v) => try { Option.Some(std.num.parse_i64(v)?) } catch { _ => .None },
+        .None => .None,
+    }
+    let skip_spend_refresh = match std.sys.Env.var("OMNIWM_AGENTS_SKIP_SPEND_REFRESH") {
+        .Some(v) => v == "1" || v == "true",
+        .None => false,
+    }
+    let keep_path = match std.sys.Env.var("OMNIWM_AGENTS_KEEP_PATH") {
+        .Some(v) => v == "1" || v == "true",
+        .None => false,
+    }
+    if !keep_path && !home.is_empty() {
+        let old_path = std.sys.Env.var("PATH") ?? ""
+        let new_path = "${home}/.local/bin:${home}/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:${old_path}"
+        let pb = std.bytes.of_str(new_path)
+        let _ = OaSys.setenv_path(pb.view_of(), pb.len().to_i32())
+    }
+    Config { home, ctl, proc_root, is_linux, use_ps_mode, hz_override, skip_spend_refresh }
+}
+
+priv fn has_flag(args: [str], flag: str) -> bool {
+    for a in args {
+        if a == flag { return true }
+    }
+    false
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, OaSys } {
+        let args = std.os.args()
+        let cfg = build_config()
+        let riker_cache = RikerCache { at: 0i64, jobs: Map.new() }
+
+        if has_flag(args.view_of(), "--print") {
+            let crew = has_flag(args.view_of(), "--crew")
+            let now_ns = std.sys.Clock.wall().ns
+            let snap = collect(cfg, crew, mut riker_cache, now_ns)
+            let compact = encode_snapshot_json(snap, cfg.is_linux, true, false)
+            let pretty = try { std.json.format_pretty(compact)? } catch { _ => compact }
+            let out = "${pretty}\n"
+            let _ = try { std.sys.Stdio.write_out(std.bytes.of_str(out).view_of())? } catch { _ => () }
+            return 0u8
+        }
+
+        let watch = has_flag(args.view_of(), "--watch")
+        let last_stamp = ""
+        let pushed: i64 = 0i64
+        let last_theme = ""
+        let theme_pushed: i64 = 0i64
+        let healed_pid: i64 = 0i64
+
+        while true {
+            if watch {
+                if find_omniwm_pid(cfg) is .Some(pid) {
+                    if pid != healed_pid {
+                        std.sys.Clock.sleep(std.time.Duration { ns: 4_000_000_000i64 })
+                        heal_bar_shader(cfg)
+                        healed_pid = pid
+                    }
+                }
+            }
+
+            let now_ns = std.sys.Clock.wall().ns
+            let now_secs = now_ns / 1_000_000_000i64
+            if theme_info(cfg.home) is .Some(ti) {
+                let tj = encode_theme_json(ti)
+                if tj != last_theme || (now_secs - theme_pushed) > 60i64 {
+                    let _ = run_cmd(cfg.ctl, ["shell", "set", "theme", tj.clone()], 10u64)
+                    last_theme = tj
+                    theme_pushed = now_secs
+                }
+            }
+
+            let snap = collect(cfg, false, mut riker_cache, now_ns)
+            let stamp = encode_snapshot_json(snap, cfg.is_linux, true, true)
+            if stamp != last_stamp || (snap.t - pushed) > 60i64 {
+                let payload = encode_snapshot_json(snap, cfg.is_linux, false, false)
+                let _ = run_cmd(cfg.ctl, ["shell", "set", "agents", payload], 10u64)
+                last_stamp = stamp
+                pushed = snap.t
+            }
+
+            if !watch {
+                return 0u8
+            }
+            std.sys.Clock.sleep(std.time.Duration { ns: INTERVAL_SECS * 1_000_000_000i64 })
+        }
+        0u8
+    }
+}
